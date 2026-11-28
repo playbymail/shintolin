@@ -1,0 +1,22 @@
+<html>
+<head profile="http://www.w3.org/2005/10/profile">
+<meta charset="utf-8">
+<link rel="icon"
+      type="image/png"
+      href="images/favicon.ico">
+<link rel="stylesheet" type="text/css" href="shintolin.css"/>
+<title>Chat</title>
+</head>
+<body>
+<a class="buttonlink" href="game.cgi">Return</a>
+<hr>
+
+<form action="chat.cgi" method="post" >
+	<input type="submit" value="Chat" />
+	<input type="hidden" name="action" value="chat" />
+	<input type="hidden" name="csrf" value="{{.CSRF}}" />
+	<input type="text" class="text" name="text" maxlength="{{.MaxLength}}" style="width:300px" /> <a class="buttonlink" href="chat.cgi">Refresh</a>
+</form>
+<hr>{{range .Chats}}<div>{{.}}</div>{{end}}
+</body>
+</html>

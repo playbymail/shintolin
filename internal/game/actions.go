@@ -75,6 +75,7 @@ type actionFunc func(t *Turn, u *store.User, in Input) (string, error)
 // Ruby: input_action in game.cgi. "log out" is handled by the web package,
 // which owns the session.
 var actions = map[string]actionFunc{
+	"chat": func(t *Turn, u *store.User, in Input) (string, error) { return t.Chat(u, in.Text) },
 	"drop": func(t *Turn, u *store.User, in Input) (string, error) {
 		return t.Drop(u, t.Data.Items.ID(in.Item), in.Number)
 	},
@@ -85,22 +86,27 @@ var actions = map[string]actionFunc{
 		return t.Move(u, in.X, in.Y, in.Z)
 	},
 	"refresh": func(*Turn, *store.User, Input) (string, error) { return "", nil },
-	"search":  func(t *Turn, u *store.User, _ Input) (string, error) { return t.Search(u) },
+	"say": func(t *Turn, u *store.User, in Input) (string, error) {
+		return t.Say(u, in.Text, in.Option, in.Target)
+	},
+	"search": func(t *Turn, u *store.User, _ Input) (string, error) { return t.Search(u) },
 	"take": func(t *Turn, u *store.User, in Input) (string, error) {
 		return t.Take(u, in.Number, t.Data.Items.ID(in.Item))
 	},
+	"write": func(t *Turn, u *store.User, in Input) (string, error) { return t.Write(u, in.Text) },
 }
 
 // Act performs the action a player asked for and returns the outcome to
 // show them, as HTML. A player who cannot act, and an action that does not
-// exist, get the empty outcome. When there is an outcome, the time of the
-// player's last action moves to now.
+// exist, get the empty outcome; chat is the one thing a player who cannot
+// act may still do. When there is an outcome, the time of the player's last
+// action moves to now.
 //
 // Ruby: the can_act? test, the call to input_action and the update of
 // lastaction in game.cgi.
 func (t *Turn) Act(u *store.User, action string, in Input) (string, error) {
 	do, ok := actions[action]
-	if !ok || !t.CanAct(u) {
+	if !ok || (action != "chat" && !t.CanAct(u)) {
 		return "", nil
 	}
 	outcome, err := do(t, u, in)

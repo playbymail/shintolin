@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/playbymail/shintolin/internal/cerrs"
 	"github.com/playbymail/shintolin/internal/game"
@@ -63,24 +64,13 @@ func (s *server) game(w http.ResponseWriter, r *http.Request) {
 	var page gamePage
 	loggedOut := false
 	err := s.cfg.Store.Update(r.Context(), func(tx *store.Tx) error {
-		session, err := tx.SessionByTokenHash(tokenHash, now)
-		if errors.Is(err, store.ErrNotFound) {
-			return errNoSession
-		} else if err != nil {
-			return err
-		}
-		user, err := tx.UserByID(session.UserID)
+		session, user, err := authenticate(tx, r, tokenHash, now)
 		if err != nil {
 			return err
 		}
-		if r.Method == http.MethodPost {
-			if !sameToken(r.PostForm.Get(csrfField), session.CSRF) {
-				return errBadCSRF
-			}
-			if r.PostForm.Get("action") == actionLogOut {
-				loggedOut = true
-				return tx.DeleteSession(tokenHash)
-			}
+		if r.Method == http.MethodPost && r.PostForm.Get("action") == actionLogOut {
+			loggedOut = true
+			return tx.DeleteSession(tokenHash)
 		}
 
 		hits, err := game.IPHit(tx, user, ip)
@@ -153,6 +143,29 @@ func actionInput(form url.Values) game.Input {
 		Option:   form.Get("option"),
 		Target:   game.ParseTarget(form.Get("target")),
 	}
+}
+
+// authenticate finds the session of a request and the player it belongs
+// to. With no live session it returns errNoSession, and for a POST that
+// does not carry the session's CSRF value, errBadCSRF. The form of a POST
+// must be parsed already.
+//
+// Ruby: the cookie branch of get_validated_id.
+func authenticate(tx *store.Tx, r *http.Request, tokenHash string, now time.Time) (*store.Session, *store.User, error) {
+	session, err := tx.SessionByTokenHash(tokenHash, now)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil, errNoSession
+	} else if err != nil {
+		return nil, nil, err
+	}
+	user, err := tx.UserByID(session.UserID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if r.Method == http.MethodPost && !sameToken(r.PostForm.Get(csrfField), session.CSRF) {
+		return nil, nil, errBadCSRF
+	}
+	return session, user, nil
 }
 
 // loginFailed sends the browser to the home page to try again. The Ruby

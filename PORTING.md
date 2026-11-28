@@ -225,7 +225,7 @@ As built in phase 4:
 - The form builders return view structs (`actionForm`, `selectBox`, `mapTile`), and `game.html` holds the markup.
   The map still reads each tile, its animals and its occupants one tile at a time, as `html_tile` did; the bounding-box queries are still to do.
 - The item and the target a player chose stay selected on the page that answers the request, as `$params` and `$target` did.
-- The Skills, Map, Rankings and Chat buttons link to pages that arrive in phases 5 and 7; until then they answer 404.
+- The Skills, Map and Rankings buttons link to pages that arrive in phases 5 and 7; until then they answer 404.
 
 ### 5.5 Sessions and limits
 
@@ -291,7 +291,7 @@ Each phase ends with something that runs.
    In dependency order, with tests for each batch:
 
    1. `move`, `search`, `drop`, `take`, `give` *(done)*
-   2. `say`, `chat`, `write`, and the chat page
+   2. `say`, `chat`, `write`, and the chat page *(done)*
    3. `attack` (user, animal, building), `use` (heal, revive, feed), frags
    4. `craft`, `build`, `repair`, `chop tree`, `quarry`, `add fuel`
    5. `dig`, `sow`, `water`, `harvest`, `fill`
@@ -373,6 +373,15 @@ Fix (crashes, dead code, security):
   Actions need a POST with the session's CSRF value.
 - `random_select` walked a hash, in whatever order Ruby 1.8 kept it.
   The options are tried in the order of `data.json`; the odds of each are the same.
+- `say` stored the volume from the form as the type of the message, whatever it was.
+  A forged form could post a `game` or a `persistent` message, which are shown with no speaker, as the game's own.
+  A volume that is not Talk, Whisper or Shout is Talk.
+- `say` with an animal or a building as the target stored that id as a player's.
+  Only a player can be spoken to; anything else is nobody.
+- `say` and `chat` stored an empty message, and nothing on the server held any text to the 200 characters of the text box.
+  Saying nothing does nothing, and text is cut to 200 characters (`game.MaxTextLength`).
+- `chat.cgi` took a login and performed its action from a query string.
+  The chat page needs a session, a message is a POST with the CSRF value, and the answer is a redirect back to the page.
 
 Preserve and document (affects balance; change only on purpose):
 
@@ -429,6 +438,13 @@ Preserve and document (affects balance; change only on purpose):
 - A player whose `z` is not 0 on a tile whose building is gone may walk straight off it.
 - Going in or out of a building costs 1 AP, whatever the terrain.
 - A move with no offset at all is a move onto the player's own tile at full cost: `You head .`
+- `say` costs a fifth of an AP, and a shout 2 more. An emote (`/me`) is never a shout, whatever the volume.
+- `/you` in an emote aimed at nobody reads `0`.
+- `write` with no text costs its 3 AP and wipes what was written.
+  A totem pole takes the writing and the AP, though it only ever shows its settlement.
+- `write` looks at the tile and not the floor: a player outside a hut writes on its outside, and one inside on its inside, each kept apart.
+- Chat costs nothing, and is the one action a player who cannot act may take.
+  From the chat page it does not move `lastaction`; from `game.cgi` it does.
 
 Add to this list while porting; anything surprising in the Ruby goes here with a decision, instead of being quietly normalised.
 

@@ -97,7 +97,7 @@ func NewHandler(cfg Config) (http.Handler, error) {
 		cfg.Logger = slog.Default()
 	}
 
-	tmpl, err := template.ParseFS(templates, "templates/index.html", "templates/game.html")
+	tmpl, err := template.ParseFS(templates, "templates/index.html", "templates/game.html", "templates/chat.html")
 	if err != nil {
 		return nil, err
 	}
@@ -126,6 +126,8 @@ func NewHandler(cfg Config) (http.Handler, error) {
 	mux.HandleFunc("POST /signup.cgi", s.signup)
 	mux.HandleFunc("GET /game.cgi", s.game)
 	mux.HandleFunc("POST /game.cgi", s.game)
+	mux.HandleFunc("GET /chat.cgi", s.chat)
+	mux.HandleFunc("POST /chat.cgi", s.chat)
 	return mux, nil
 }
 
