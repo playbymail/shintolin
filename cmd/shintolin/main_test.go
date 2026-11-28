@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/playbymail/shintolin"
 	"github.com/playbymail/shintolin/internal/dotenv"
+	"github.com/playbymail/shintolin/internal/store"
 )
 
 // syncBuffer is a bytes.Buffer that the server goroutine can write to while
@@ -182,4 +184,50 @@ func TestServe(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("server did not stop after cancel")
 	}
+}
+
+func TestInitDB(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "game.db")
+	args := []string{"-env", "test", "initdb", "-db", db}
+
+	// Twice: the second run finds the tables there and must not fail.
+	for range 2 {
+		var stdout bytes.Buffer
+		if err := run(t.Context(), args, &stdout, io.Discard); err != nil {
+			t.Fatalf("run: %v", err)
+		}
+		if got, want := stdout.String(), "initialised database "+db+"\n"; got != want {
+			t.Errorf("stdout = %q, want %q", got, want)
+		}
+	}
+
+	// The result is a database the store can use.
+	st, err := store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	err = st.Update(t.Context(), func(tx *store.Tx) error {
+		_, err := tx.CreateUser(store.NewUser{Name: "Ug", Password: "hash", Now: time.Now()})
+		return err
+	})
+	if err != nil {
+		t.Errorf("CreateUser in the new database: %v", err)
+	}
+}
+
+func TestInitDBErrors(t *testing.T) {
+	t.Run("stray argument", func(t *testing.T) {
+		db := filepath.Join(t.TempDir(), "game.db")
+		err := run(t.Context(), []string{"-env", "test", "initdb", "-db", db, "extra"}, io.Discard, io.Discard)
+		if err == nil || !strings.Contains(err.Error(), `unexpected argument "extra"`) {
+			t.Errorf("err = %v", err)
+		}
+	})
+	t.Run("directory does not exist", func(t *testing.T) {
+		db := filepath.Join(t.TempDir(), "missing", "game.db")
+		if err := run(t.Context(), []string{"-env", "test", "initdb", "-db", db}, io.Discard, io.Discard); err == nil {
+			t.Error("initdb succeeded in a directory that does not exist")
+		}
+	})
 }

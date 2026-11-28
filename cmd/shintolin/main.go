@@ -4,6 +4,7 @@
 // Command shintolin serves the game.
 //
 //	shintolin -env <environment> [serve [-addr host:port] [-db path] [-trust-proxy]]
+//	shintolin -env <environment> initdb [-db path]
 //	shintolin version
 package main
 
@@ -24,7 +25,9 @@ import (
 
 	"github.com/playbymail/shintolin"
 	"github.com/playbymail/shintolin/internal/cerrs"
+	"github.com/playbymail/shintolin/internal/data"
 	"github.com/playbymail/shintolin/internal/dotenv"
+	"github.com/playbymail/shintolin/internal/store"
 	"github.com/playbymail/shintolin/internal/web"
 )
 
@@ -54,6 +57,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintln(stderr, "usage: shintolin -env <environment> [command] [flags]")
 		fmt.Fprintln(stderr, "\ncommands:")
 		fmt.Fprintln(stderr, "  serve      run the web server (the default)")
+		fmt.Fprintln(stderr, "  initdb     create the database tables")
 		fmt.Fprintln(stderr, "  version    print the version")
 		fmt.Fprintln(stderr, "\nflags:")
 		global.PrintDefaults()
@@ -80,6 +84,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			return fmt.Errorf("-env %q: %w", *env, err)
 		}
 		return serve(ctx, *env, rest, stderr)
+	case "initdb":
+		if err := dotenv.Load(*env); err != nil {
+			return fmt.Errorf("-env %q: %w", *env, err)
+		}
+		return initDB(ctx, rest, stdout, stderr)
 	default:
 		return fmt.Errorf("%q: %w", command, ErrUnknownCommand)
 	}
@@ -114,8 +123,7 @@ func parseServeFlags(args []string, stderr io.Writer) (serveConfig, error) {
 			cmp.Or(os.Getenv("SHINTOLIN_HOST"), "localhost"),
 			cmp.Or(os.Getenv("SHINTOLIN_PORT"), "8080")),
 		"listen address (default from $SHINTOLIN_HOST and $SHINTOLIN_PORT)")
-	fs.StringVar(&cfg.db, "db", cmp.Or(os.Getenv("SHINTOLIN_DATABASE"), "shintolin.db"),
-		"database file (default from $SHINTOLIN_DATABASE)")
+	dbFlag(fs, &cfg.db)
 	fs.BoolVar(&cfg.trustProxy, "trust-proxy", trustProxy,
 		"take the client address from X-Forwarded-For (default from $SHINTOLIN_TRUST_PROXY)")
 	if err := fs.Parse(args); err != nil {
@@ -127,10 +135,57 @@ func parseServeFlags(args []string, stderr io.Writer) (serveConfig, error) {
 	return cfg, nil
 }
 
+// dbFlag defines the -db flag, which serve and initdb share.
+func dbFlag(fs *flag.FlagSet, db *string) {
+	fs.StringVar(db, "db", cmp.Or(os.Getenv("SHINTOLIN_DATABASE"), "shintolin.db"),
+		"database file (default from $SHINTOLIN_DATABASE)")
+}
+
+// initDB creates the database file if it does not exist, and any table or
+// index it lacks. It never changes or removes existing rows, so it is safe
+// to run against a database that is in use.
+func initDB(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	var db string
+	fs := flag.NewFlagSet("shintolin initdb", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dbFlag(fs, &db)
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("initdb: unexpected argument %q", fs.Arg(0))
+	}
+
+	// The tables hold ids of the static data, so refuse to set up a
+	// database for a build whose data is broken.
+	if _, err := data.Load(); err != nil {
+		return err
+	}
+
+	st, err := store.Open(db)
+	if err != nil {
+		return err
+	}
+	if err := st.InitSchema(ctx); err != nil {
+		return errors.Join(err, st.Close())
+	}
+	if err := st.Close(); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(stdout, "initialised database %s\n", db)
+	return err
+}
+
 // serve runs the web server until ctx is cancelled, then shuts it down.
 func serve(ctx context.Context, env string, args []string, stderr io.Writer) error {
 	cfg, err := parseServeFlags(args, stderr)
 	if err != nil {
+		return err
+	}
+
+	// A misspelt key in the static data stops the server here, at startup,
+	// instead of being ignored until a player trips over it.
+	if _, err := data.Load(); err != nil {
 		return err
 	}
 

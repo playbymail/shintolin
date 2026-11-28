@@ -1,0 +1,345 @@
+// Copyright (c) 2026 Michael D Henderson.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package store
+
+import (
+	"fmt"
+	"time"
+
+	"github.com/playbymail/shintolin/internal/data"
+	"zombiezen.com/go/sqlite"
+)
+
+// User is a row of users: the part of a player that actions read and write.
+type User struct {
+	ID       int
+	Name     string
+	Password string
+	Active   bool
+	X, Y, Z  int
+	HP       int
+	MaxHP    int
+	// APTenths is the player's AP in tenths: 1000 is 100.0 AP. The
+	// original column was float(4,1), and say costs 0.2 AP.
+	APTenths   int
+	Hunger     int
+	LastAction time.Time
+	CraftXP    int
+	WarriorXP  int
+	HerbalXP   int
+	WanderXP   int
+	Donated    bool
+}
+
+// Account is a row of accounts: a player's profile and statistics. It has
+// the same id as the player's User.
+type Account struct {
+	ID          int
+	Email       string
+	Website     string
+	Joined      time.Time
+	Kills       int
+	Points      int
+	LastRevive  time.Time
+	Description string
+	Image       string
+	Deaths      int
+	Revives     int
+	Frags       int
+	// SettlementID is 0 for a player who belongs to no settlement.
+	SettlementID int
+	// Vote is the id of the player this one supports as leader, or 0.
+	Vote int
+}
+
+// NewUser is what CreateUser needs to make a player.
+type NewUser struct {
+	Name     string
+	Password string // already hashed
+	Email    string
+	X, Y     int
+	// SettlementID is the settlement the player joins at once, or 0.
+	SettlementID int
+	// Now becomes the join date, the last revive date and the last action.
+	Now time.Time
+}
+
+const userColumns = `id, name, password, active, x, y, z, hp, maxhp, ap_tenths,
+	hunger, lastaction, craft_xp, warrior_xp, herbal_xp, wander_xp, donated`
+
+func scanUser(stmt *sqlite.Stmt) *User {
+	return &User{
+		ID:         stmt.ColumnInt(0),
+		Name:       stmt.ColumnText(1),
+		Password:   stmt.ColumnText(2),
+		Active:     stmt.ColumnBool(3),
+		X:          stmt.ColumnInt(4),
+		Y:          stmt.ColumnInt(5),
+		Z:          stmt.ColumnInt(6),
+		HP:         stmt.ColumnInt(7),
+		MaxHP:      stmt.ColumnInt(8),
+		APTenths:   stmt.ColumnInt(9),
+		Hunger:     stmt.ColumnInt(10),
+		LastAction: fromUnix(stmt.ColumnInt64(11)),
+		CraftXP:    stmt.ColumnInt(12),
+		WarriorXP:  stmt.ColumnInt(13),
+		HerbalXP:   stmt.ColumnInt(14),
+		WanderXP:   stmt.ColumnInt(15),
+		Donated:    stmt.ColumnBool(16),
+	}
+}
+
+// oneUser runs a query that selects at most one user.
+func (tx *Tx) oneUser(query string, args ...any) (*User, error) {
+	var u *User
+	err := tx.query(query, func(stmt *sqlite.Stmt) error {
+		u = scanUser(stmt)
+		return nil
+	}, args...)
+	if err != nil {
+		return nil, err
+	}
+	if u == nil {
+		return nil, fmt.Errorf("user: %w", ErrNotFound)
+	}
+	return u, nil
+}
+
+// CreateUser adds a player and the matching account row, and returns the
+// new id. Every column not in NewUser takes its default: 50 hp, 100 AP,
+// hunger 9, one frag. It returns ErrNameTaken if the name is in use; names
+// differ only by case count as the same name.
+//
+// Ruby: the two mysql_insert calls in signup.cgi. The Ruby then read the
+// new id back by name; here it comes from the insert.
+func (tx *Tx) CreateUser(n NewUser) (int, error) {
+	_, taken, err := tx.queryInt("SELECT 1 FROM users WHERE name = ?", n.Name)
+	if err != nil {
+		return 0, err
+	}
+	if taken {
+		return 0, fmt.Errorf("user %q: %w", n.Name, ErrNameTaken)
+	}
+	err = tx.exec(`INSERT INTO users (name, password, x, y, lastaction) VALUES (?, ?, ?, ?, ?)`,
+		n.Name, n.Password, n.X, n.Y, unix(n.Now))
+	if err != nil {
+		return 0, err
+	}
+	id := int(tx.conn.LastInsertRowID())
+	err = tx.exec(`INSERT INTO accounts (id, email, joined, lastrevive, settlement_id)
+		VALUES (?, ?, ?, ?, ?)`,
+		id, n.Email, unix(n.Now), unix(n.Now), n.SettlementID)
+	if err != nil {
+		return 0, err
+	}
+	return id, nil
+}
+
+// UserByID returns the user with the given id, or ErrNotFound.
+//
+// Ruby: mysql_user.
+func (tx *Tx) UserByID(id int) (*User, error) {
+	return tx.oneUser("SELECT "+userColumns+" FROM users WHERE id = ?", id)
+}
+
+// UserByName returns the user with the given name, ignoring case, or
+// ErrNotFound.
+//
+// Ruby: mysql_user_id, which returned only the id.
+func (tx *Tx) UserByName(name string) (*User, error) {
+	return tx.oneUser("SELECT "+userColumns+" FROM users WHERE name = ?", name)
+}
+
+// UsersAt returns the active users on a tile and floor, in id order.
+//
+// Ruby: the mysql_select('users', {x, y, z, active}) calls in
+// describe_occupants and html_forms. Those left out the viewer with a NOT
+// clause; the caller does that here.
+func (tx *Tx) UsersAt(x, y, z int) ([]*User, error) {
+	var users []*User
+	err := tx.query("SELECT "+userColumns+` FROM users
+		WHERE x = ? AND y = ? AND z = ? AND active = 1 ORDER BY id`,
+		func(stmt *sqlite.Stmt) error {
+			users = append(users, scanUser(stmt))
+			return nil
+		}, x, y, z)
+	return users, err
+}
+
+// AccountByID returns the account with the given id, or ErrNotFound.
+//
+// Ruby: mysql_row('accounts', id), as in User#mysql_2.
+func (tx *Tx) AccountByID(id int) (*Account, error) {
+	var a *Account
+	err := tx.query(`SELECT id, email, website, joined, kills, points, lastrevive,
+		description, image, deaths, revives, frags, settlement_id, vote
+		FROM accounts WHERE id = ?`,
+		func(stmt *sqlite.Stmt) error {
+			a = &Account{
+				ID:           stmt.ColumnInt(0),
+				Email:        stmt.ColumnText(1),
+				Website:      stmt.ColumnText(2),
+				Joined:       fromUnix(stmt.ColumnInt64(3)),
+				Kills:        stmt.ColumnInt(4),
+				Points:       stmt.ColumnInt(5),
+				LastRevive:   fromUnix(stmt.ColumnInt64(6)),
+				Description:  stmt.ColumnText(7),
+				Image:        stmt.ColumnText(8),
+				Deaths:       stmt.ColumnInt(9),
+				Revives:      stmt.ColumnInt(10),
+				Frags:        stmt.ColumnInt(11),
+				SettlementID: stmt.ColumnInt(12),
+				Vote:         stmt.ColumnInt(13),
+			}
+			return nil
+		}, id)
+	if err != nil {
+		return nil, err
+	}
+	if a == nil {
+		return nil, fmt.Errorf("account: %w", ErrNotFound)
+	}
+	return a, nil
+}
+
+// ChangeAP adds tenths (tenths of an AP, negative to spend) to a user's AP
+// and returns the amount it actually changed by. AP stays between
+// -data.MaxAP and +data.MaxAP: spending can take a player into debt.
+//
+// Ruby: mysql_change_ap.
+func (tx *Tx) ChangeAP(userID, tenths int) (int, error) {
+	bound := data.MaxAP * 10
+	if tenths <= 0 {
+		bound = -bound
+	}
+	return tx.bounded("users", "ap_tenths", "id = ?1", []any{userID}, tenths, bound)
+}
+
+// maxXP is the most of one kind of experience a player can hold.
+const maxXP = 1000
+
+// xpColumns maps a kind of experience to its column.
+var xpColumns = map[string]string{
+	data.XPCraft:   "craft_xp",
+	data.XPHerbal:  "herbal_xp",
+	data.XPWander:  "wander_xp",
+	data.XPWarrior: "warrior_xp",
+}
+
+// GiveXP adds xp of one kind (data.XPCraft and so on) to a user, up to a
+// total of 1000, and returns the amount actually added. The sign of xp is
+// ignored, as it was in the original.
+//
+// Ruby: mysql_give_xp. That also turned a fractional amount into a whole
+// one at random (rand_to_i), which is a rule and so is left to the caller.
+func (tx *Tx) GiveXP(userID int, kind string, xp int) (int, error) {
+	column, ok := xpColumns[kind]
+	if !ok {
+		return 0, fmt.Errorf("xp kind %q: %w", kind, ErrBadColumn)
+	}
+	if xp < 0 {
+		xp = -xp
+	}
+	return tx.bounded("users", column, "id = ?1", []any{userID}, xp, maxXP)
+}
+
+// SpendXP takes xp of one kind from a user, stopping at zero, and returns
+// the amount actually taken.
+//
+// Ruby: the mysql_bounded_update('users', xp_field, user_id, -xp_cost, 0)
+// in buy_skill.
+func (tx *Tx) SpendXP(userID int, kind string, xp int) (int, error) {
+	column, ok := xpColumns[kind]
+	if !ok {
+		return 0, fmt.Errorf("xp kind %q: %w", kind, ErrBadColumn)
+	}
+	if xp < 0 {
+		xp = -xp
+	}
+	taken, err := tx.bounded("users", column, "id = ?1", []any{userID}, -xp, 0)
+	return -taken, err
+}
+
+// The user columns ChangeUserStat can change.
+const (
+	UserHP     = "hp"
+	UserMaxHP  = "maxhp"
+	UserHunger = "hunger"
+)
+
+// ChangeUserStat adds change to one of a user's hp, maxhp or hunger,
+// stopping at bound, and returns the amount it actually changed by. A
+// positive change treats bound as a ceiling, a negative one as a floor.
+//
+// Ruby: the mysql_bounded_update('users', ...) calls in feed, heal and
+// tick_hunger.
+func (tx *Tx) ChangeUserStat(userID int, column string, change, bound int) (int, error) {
+	switch column {
+	case UserHP, UserMaxHP, UserHunger:
+	default:
+		return 0, fmt.Errorf("user column %q: %w", column, ErrBadColumn)
+	}
+	return tx.bounded("users", column, "id = ?1", []any{userID}, change, bound)
+}
+
+// The account columns ChangeAccountStat can change.
+const (
+	AccountKills   = "kills"
+	AccountDeaths  = "deaths"
+	AccountRevives = "revives"
+	AccountFrags   = "frags"
+	AccountPoints  = "points"
+)
+
+// ChangeAccountStat adds change to one of a player's statistics and returns
+// the amount it actually changed by. The value never goes below zero.
+//
+// Ruby: mysql_change_stat, and the frags updates in transfer_frags.
+func (tx *Tx) ChangeAccountStat(userID int, column string, change int) (int, error) {
+	switch column {
+	case AccountKills, AccountDeaths, AccountRevives, AccountFrags, AccountPoints:
+	default:
+		return 0, fmt.Errorf("account column %q: %w", column, ErrBadColumn)
+	}
+	bound := noUpperBound
+	if change < 0 {
+		bound = 0
+	}
+	return tx.bounded("accounts", column, "id = ?1", []any{userID}, change, bound)
+}
+
+// HasSkill reports whether the user has bought the skill.
+//
+// Ruby: the database half of has_skill?. The other half, that no skill and
+// the pseudo-skill :default always count as held, is a rule.
+func (tx *Tx) HasSkill(userID, skillID int) (bool, error) {
+	_, found, err := tx.queryInt(
+		"SELECT 1 FROM skills WHERE user_id = ? AND skill_id = ?", userID, skillID)
+	return found, err
+}
+
+// SkillIDs returns the ids of the skills a user has, in order.
+func (tx *Tx) SkillIDs(userID int) ([]int, error) {
+	var ids []int
+	err := tx.query("SELECT skill_id FROM skills WHERE user_id = ? ORDER BY skill_id",
+		func(stmt *sqlite.Stmt) error {
+			ids = append(ids, stmt.ColumnInt(0))
+			return nil
+		}, userID)
+	return ids, err
+}
+
+// AddSkill gives the user a skill. Giving a skill twice changes nothing.
+//
+// Ruby: mysql_insert('skills', ...) in buy_skill.
+func (tx *Tx) AddSkill(userID, skillID int) error {
+	return tx.exec("INSERT OR IGNORE INTO skills (user_id, skill_id) VALUES (?, ?)", userID, skillID)
+}
+
+// RemoveSkill takes a skill from the user.
+//
+// Ruby: mysql_delete('skills', ...) in sell_skill.
+func (tx *Tx) RemoveSkill(userID, skillID int) error {
+	return tx.exec("DELETE FROM skills WHERE user_id = ? AND skill_id = ?", userID, skillID)
+}

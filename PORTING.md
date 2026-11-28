@@ -53,10 +53,12 @@ Nothing in `game` imports `net/http`, which is what makes the rules testable.
 Each has a recommended default; the plan below assumes the defaults.
 
 1. **Database: SQLite (recommended) or MySQL.**
+   *Taken in phase 2: SQLite, through `zombiezen.com/go/sqlite`.*
    SQLite via the pure-Go `modernc.org/sqlite` and `ZombieZen` combo keeps the "one binary" goal and removes the setup the README complains about.
    Staying on MySQL (`github.com/go-sql-driver/mysql`) is right only if there is a live MySQL database that must stay in place.
    The store layer hides the choice either way, and no SQL time functions are used (see 5.3), so switching later is cheap.
 2. **Existing player data.**
+   *Phase 2 built no import tool: there is no dump to import. Still open if one turns up.*
    `.gitignore` excludes `*sql`, so the repository holds only the empty template.
    If a real dump exists, add a one-time `shintolin import-mysql` step to phase 2; otherwise start from an empty world and a map built with the editor.
 3. **Existing passwords.**
@@ -123,10 +125,12 @@ Targets arrive as `<id>:animal`, `<id>:user`, or `<x>,<y>:building`; parse them 
 mechanically rather than retyping 2,100 lines:
 
 ```sh
-ruby -rjson -e 'load "data.rb"; puts JSON.pretty_generate($Data)' > internal/data/data.json
+ruby internal/data/convert.rb > internal/data/data.json
 ```
 
-After that, `data.json` is the source of truth and `data.rb` is retired.
+That has been done.
+`data.json` is the source of truth and `data.rb` is retired; edit the JSON, do not regenerate it.
+`convert.rb` stays until cutover as the record of how the JSON was derived, and its header lists every rewrite it made.
 Decode into typed structs with unknown fields disallowed, so a misspelt key fails at startup instead of being silently ignored.
 
 Fields that hold more than one shape need small custom types:
@@ -142,11 +146,14 @@ Fields that hold more than one shape need small custom types:
 | item `use`                                          | a kind (`weapon`, `food`, `heal`, `revive`), or a literal message shown on use (`bark`, `raw_meat`, `ocarina`) | separate `use` and `use_msg` fields |
 
 JSON turns Ruby symbols and strings into the same thing, so the two rows above cannot be told apart after a plain dump.
-The conversion script must split them while it still has the Ruby types.
-Keys ending in `?` (`build_small?`) need JSON tags.
+The conversion script splits them while it still has the Ruby types.
+Keys ending in `?` (`build_small?`) lose the `?` in the JSON.
+A terrain's fallback description (`:description`) stays a field of its own, next to the folded `descriptions`.
 
 At startup, validate every cross-reference: materials, tools, loot, search items, prerequisites, habitats, transitions, region animals, craft buildings.
 Build both key and numeric-id indexes, since the database stores ids and the data refers to keys.
+`internal/data/validate.go` does this, and also checks the enumerated values (item uses, XP kinds, actions, sizes) and the ids that the Ruby hard-codes (`pinned`).
+When a later phase ports a rule that reads a literal id, use the key and add the pair to `pinned`.
 
 Treat the loaded data as read-only.
 `item_stat` currently calls `delete_if` on a hash inside `$Data`, which is harmless when every request is a fresh process and would corrupt weapon stats permanently in a long-lived server.
@@ -170,6 +177,10 @@ The code leans on that through globals (`$user`, `$target`, `$params`, `$ip_hits
 ### 5.3 Database
 
 - Translate `dbtemplate.sql` to `schema.sql`, embedded and applied by `initdb`.
+  Done: `internal/store/schema.sql`, whose header lists every difference from the template.
+  `sessions`, `ticks` and `users.is_admin` are not in it yet; they arrive with the phases that use them (3 and 6).
+- All access is inside `Store.View` (a read snapshot) or `Store.Update` (one writer at a time), which is the game-wide mutex of 5.2.
+  Query methods hang off the `*store.Tx` those pass in.
   Add what the code already assumes: primary keys on `grid (x, y)`, `inventories (user_id, item_id)`, `stockpiles (x, y, item_id)`; a unique index on `users.name`; `ips.ip` wide enough for IPv6 (currently 14 characters).
   The README says 12 tables; the template has 11.
 - Columns come back from the old driver as strings and the code compares them as strings (`tile['terrain'] == "8"`, `building_id != "0"`).
@@ -179,6 +190,7 @@ The code leans on that through globals (`$user`, `$target`, `$params`, `$ip_hits
   `Time#ago` subtracts an hour to correct for the old host's timezone; drop that once everything is UTC.
 - `users.ap` is `float(4,1)` and `say` costs 0.2 AP.
   Store AP as integer tenths, or as a real rounded to one decimal on write.
+  Done as integer tenths: the column is `users.ap_tenths`, and `ChangeAP` takes tenths.
 - MySQL silently clamped out-of-range values in unsigned columns.
   Do the clamping explicitly in the store methods.
 - `messages` is never pruned.
@@ -234,10 +246,12 @@ Each phase ends with something that runs.
 1. **Skeleton.**
    `go.mod`, `serve` subcommand, static files, `faq.html`, config flags (`-addr`, `-db`, `-trust-proxy`).
    *Done when:* the CSS and images load from the Go server.
-2. **Data and schema.**
+2. **Data and schema.** *(Done.)*
    Generate `data.json`, typed loader with validation, `schema.sql`, `initdb`, store methods with tests.
    Import tool if decision 2 calls for it.
    *Done when:* data validation passes and store tests pass against a temporary database.
+   The store has the primitives of `functions-mysql.rb` and the basic reads and writes of each table.
+   Later phases add the queries they need as they port the code that makes them.
 3. **Accounts.**
    Index page, signup, login, sessions, logout, rate limit.
    *Done when:* a new player can sign up, log in and log out.
@@ -280,6 +294,17 @@ Fix (crashes, dead code, security):
 - `hours_mins_to_daytick` is unfinished and unused; do not port.
 - Password-hash-as-credential, missing escaping, GET-reachable mutations (5.4, 5.5).
 - `mysql_get_messages`, `html_chat_box` and the stockpile and inventory amount lookups interpolate values into SQL.
+- The beehive has `:immobile => :true`, the symbol and not the boolean.
+  It worked because any symbol is truthy.
+  `data.json` has `true`.
+- Nothing stopped two users, or two settlements, taking the same name between the check and the insert.
+  Both names are now unique in the schema, compared without regard to case as the MySQL collations did.
+- `html_chat_box` fetched the newest N chat messages and then skipped those with no speaker, so it could show fewer than N.
+  `ChatMessages` leaves them out of the query.
+- The first time a holder gained an item, `mysql_change_inv` inserted the amount without applying `Max_Items`.
+  `ChangeInventory` and `ChangeStockpile` cap it; nothing gives more than 1000 of an item at once, so no outcome changes.
+- `mysql_change_stockpile` duplicated `mysql_change_inv` for tiles without the upper limit.
+  It was used only by `tick_rot_food`; `ChangeStockpile` replaces both.
 
 Preserve and document (affects balance; change only on purpose):
 
@@ -292,6 +317,23 @@ Preserve and document (affects balance; change only on purpose):
   Keep the arithmetic exactly.
 - Unknown tiles read as terrain 3 (wilderness), region 3, hp 3 without existing in `grid`; the editor inserts rows only for non-wilderness.
 - Messages are visible if posted within a minute before the player's previous action, 24 hours for persistent ones.
+- The mountain lion's habitats were `[:open, :hills]`, but the terrain class is `:hill`, so lions have only ever spawned on and crossed open ground.
+  `data.json` lists only `open`, which is the same behaviour and lets validation reject an unknown class.
+  Adding `hill` would be a balance change.
+- The bakery's size is `:big`, which is neither `:small` nor `:large`.
+  `can_build?` tests only for `:large`, so the bakery follows the small-building rules.
+  `data.json` keeps `big` and validation allows it.
+- `mysql_bounded_update` sets a value that is already beyond the bound back to the bound.
+  A player given 999 AP by `admin.cgi` drops to 100 at the next hourly tick, and a `maxhp` below 25 is raised to 25 by the next hunger loss.
+  `Tx.bounded` does the same.
+- AP can be spent down to -100, not zero; `mysql_change_ap` uses `-Max_AP` as the floor.
+- `mysql_give_xp` takes the absolute value of the amount, so a negative award adds XP.
+- An inventory or stockpile row that reaches zero is kept, not deleted.
+  Listings leave zero rows out, as the Ruby queries did.
+- `Tile#settlement_id` looks for a settlement within two tiles using `mysql_row`, which returns nothing when more than one row matches.
+  A tile within reach of two totems therefore belongs to neither.
+  `SettlementsInRect` returns them all, and the rule is for the game package to keep.
+- The `field` and `dirt_track` buildings have no `:materials`; `build` iterates over `nil`, which the `NilClass` patch allows.
 
 Add to this list while porting; anything surprising in the Ruby goes here with a decision, instead of being quietly normalised.
 

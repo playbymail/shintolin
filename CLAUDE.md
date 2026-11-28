@@ -15,10 +15,12 @@ Shintolin is a 2010 browser-based Stone Age multiplayer game, written as Ruby 1.
 It is being ported to a single Go binary (`github.com/playbymail/shintolin`).
 The repository currently holds both: the complete original Ruby at the root, and the first pieces of the Go port.
 
-Phase 1 of `PORTING.md` (the skeleton) is done; phase 2 (data and schema) is next.
-`cmd/shintolin` has the `serve` (the default) and `version` subcommands, and `internal/web` serves `/healthz` and the embedded static files.
+Phases 1 (the skeleton) and 2 (data and schema) of `PORTING.md` are done; phase 3 (accounts) is next.
+`cmd/shintolin` has the `serve` (the default), `initdb` and `version` subcommands, and `internal/web` serves `/healthz` and the embedded static files.
 The stylesheet, `faq.html` and the images have moved from the repository root to `internal/web/static/`; they are still served at their old URLs.
-There is no database, no pages and no accounts yet, so the `invite` subcommand described in `WORKFLOW.md` does not exist.
+`internal/data` loads and validates the static data from the embedded `data.json`, which has replaced `data.rb` as the source of truth.
+`internal/store` owns the SQLite database: `schema.sql`, the `View` and `Update` transactions, and the query methods on `*store.Tx`.
+The server does not open the database yet, and there are no pages and no accounts, so the `invite` subcommand described in `WORKFLOW.md` does not exist.
 Check what is actually there before relying on those commands.
 
 ## Commands
@@ -28,6 +30,7 @@ go vet ./...
 go test ./...
 go test ./internal/dotenv -run TestName      # a single test
 go run ./cmd/shintolin -env agent            # serve; always -env agent
+go run ./cmd/shintolin -env agent initdb     # create the tables; safe to repeat
 ```
 
 Both checks must pass before committing any change to Go code, `go.mod` or `go.sum`, and such a commit must also bump `version.go`.
@@ -35,7 +38,8 @@ Build outputs and scratch files go under `tmp/` (create it with `mkdir -p tmp`),
 
 The Ruby code cannot be run: it needs Ruby 1.8 and the old `mysql` gem.
 `test.rb` needs a live database with hard-coded row ids, so it is a source of test cases to port, not something to execute.
-The one Ruby file that still loads is `data.rb` (a pure literal), which `PORTING.md` section 5.1 converts to JSON with the system Ruby.
+The one Ruby file that still loads is `data.rb` (a pure literal), which `internal/data/convert.rb` turned into `data.json` with the system Ruby.
+That conversion is finished; change the JSON, not `data.rb`.
 
 ## The Ruby original (the specification)
 
@@ -72,6 +76,9 @@ Conventions to keep while porting:
 - The clock and the random source are injected, so tests run with a fixed time and seed.
 - URLs keep their `.cgi` names so existing links and forms work unchanged.
 - Sentinel errors are untyped constants of type `cerrs.Error` (see `internal/dotenv` for the pattern).
+- Refer to static data by key (`d.Items.Key("log")`), never by a literal id.
+  If the Ruby used a literal id, add the pair to `pinned` in `internal/data/validate.go`.
+- Store tests use a database file under `t.TempDir()`; AP is in tenths (`ap_tenths`), and times are Unix seconds in UTC passed in from Go.
 - Go files start with the copyright and `SPDX-License-Identifier: AGPL-3.0-or-later` header used in `version.go`.
 
 Environment files are loaded by `internal/dotenv`, highest precedence first: `.env.{env}.local`, `.env.local`, `.env.{env}`, `.env`.
