@@ -62,6 +62,7 @@ Each has a recommended default; the plan below assumes the defaults.
    `.gitignore` excludes `*sql`, so the repository holds only the empty template.
    If a real dump exists, add a one-time `shintolin import-mysql` step to phase 2; otherwise start from an empty world and a map built with the editor.
 3. **Existing passwords.**
+   *Taken in phase 3 as recommended, so an import needs no password step.*
    Stored as unsalted MD5.
    Recommended: bcrypt using MinCost for new passwords, and rehash an MD5 account on its next successful login.
    Only relevant if decision 2 imports users.
@@ -69,6 +70,8 @@ Each has a recommended default; the plan below assumes the defaults.
    Section 7 lists behaviour that looks accidental.
    Default: fix crashes and security holes, preserve anything that affects game balance and record it.
 5. **Outbound links.**
+   *Taken in phase 3: `SHINTOLIN_FORUM_URL`, `SHINTOLIN_WIKI_URL`, `SHINTOLIN_SOURCE_URL` and `SHINTOLIN_DONATE_URL`, all empty by default.*
+   *The PayPal form was the original author's own button, so the donate link is a plain link; the "Creator" link went to a page that is not in the repository and is dropped.*
    The donate button, forum and wiki links in the templates point at 2010-era services.
    Default: keep the markup, move the URLs into config, drop any that are empty.
 
@@ -223,6 +226,15 @@ The code leans on that through globals (`$user`, `$target`, `$params`, `$ip_hits
   Behind a reverse proxy the address must come from `X-Forwarded-For`; make that an explicit `-trust-proxy` flag, off by default.
 - Admin pages need an `is_admin` column on `users`, set through the CLI.
 
+As built in phase 3:
+
+- The cookie is still named `shintolin`. It holds a random token and has no expiry of its own; the `sessions` row holds the SHA-256 of the token, the CSRF value and the expiry.
+  A session lasts 30 minutes from its last use, the lifetime the Ruby gave its login cookie.
+- The cookie is marked `Secure` when the request came over HTTPS, which behind a proxy means `-trust-proxy` and `X-Forwarded-Proto: https`.
+- A successful login redirects to `GET /game.cgi`, so a reload does not post the password again.
+- `serve` applies the schema when it opens the database, so `initdb` is needed only to prepare a database without serving.
+- With `-trust-proxy` the client address is the last entry of `X-Forwarded-For`, the one the proxy itself added.
+
 ### 5.6 Ticks
 
 | Schedule (UTC)      | Functions |
@@ -252,9 +264,10 @@ Each phase ends with something that runs.
    *Done when:* data validation passes and store tests pass against a temporary database.
    The store has the primitives of `functions-mysql.rb` and the basic reads and writes of each table.
    Later phases add the queries they need as they port the code that makes them.
-3. **Accounts.**
+3. **Accounts.** *(Done.)*
    Index page, signup, login, sessions, logout, rate limit.
    *Done when:* a new player can sign up, log in and log out.
+   `game.cgi` shows a placeholder page with the player's name, the IP warning and the Log out button; phase 4 replaces it.
 4. **Read-only game view.**
    `game.cgi` rendering with the `refresh` action only: location, map, inventory, player stats, messages, action forms; plus `describe.go` and `clock.go`.
    *Done when:* a player sees the full game screen for their tile.
@@ -294,6 +307,17 @@ Fix (crashes, dead code, security):
 - `hours_mins_to_daytick` is unfinished and unused; do not port.
 - Password-hash-as-credential, missing escaping, GET-reachable mutations (5.4, 5.5).
 - `mysql_get_messages`, `html_chat_box` and the stockpile and inventory amount lookups interpolate values into SQL.
+- `signup.cgi` tested the length of `$cgi['password)_1']`, a field that does not exist, so no password was too long.
+  The limit is now 72 bytes, the most bcrypt hashes.
+- `get_validated_id` took `username` and `password` from the query string as readily as from a form, which puts passwords in server logs.
+  Login is POST only.
+- `logout` only redirected; the cookie, and so the login, lived on.
+  It now deletes the session.
+- Nothing limits how often a password may be guessed, in the Ruby or in the port: `ip_hit` counts only requests that are already logged in.
+  **Open.** A limit on failed logins per address would be new behaviour; decide before cutover.
+- User names could hold anything, including control characters and surrounding spaces.
+  Signup now trims spaces and refuses a name with characters that cannot be printed (`msg=bad_name`), and refuses an e-mail address over 100 bytes (`msg=bad_email`).
+  Name length is counted in characters, where Ruby 1.8 counted bytes.
 - The beehive has `:immobile => :true`, the symbol and not the boolean.
   It worked because any symbol is truthy.
   `data.json` has `true`.
@@ -317,6 +341,12 @@ Preserve and document (affects balance; change only on purpose):
   Keep the arithmetic exactly.
 - Unknown tiles read as terrain 3 (wilderness), region 3, hp 3 without existing in `grid`; the editor inserts rows only for non-wilderness.
 - Messages are visible if posted within a minute before the player's previous action, 24 hours for persistent ones.
+- Signing up does not log the player in; they are sent back to the home page to do that.
+- `game.cgi` answers a request with no cookie the same way as a wrong password: a redirect to `index.cgi?msg=bad_pw`.
+- A new player's starting tile is random and its terrain is not checked, so a player can begin in water.
+- A posted `username` is a login attempt even from a browser that is already logged in.
+- The IP limit counts requests to `game.cgi` only, against the address and not the player, and a donor's requests are not counted at all.
+  The warning reads "for their day", as in the original.
 - The mountain lion's habitats were `[:open, :hills]`, but the terrain class is `:hill`, so lions have only ever spawned on and crossed open ground.
   `data.json` lists only `open`, which is the same behaviour and lets validation reject an unknown class.
   Adding `hill` would be a balance change.

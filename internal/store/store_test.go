@@ -66,7 +66,7 @@ func TestInitSchema(t *testing.T) {
 	}
 
 	want := []string{"accounts", "animals", "grid", "inventories", "ips", "messages",
-		"settlements", "skills", "stockpiles", "users", "writings"}
+		"sessions", "settlements", "skills", "stockpiles", "users", "writings"}
 	var got []string
 	err := s.View(t.Context(), func(tx *Tx) error {
 		if _, err := tx.UserByName("Ug"); err != nil {

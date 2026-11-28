@@ -15,12 +15,14 @@ Shintolin is a 2010 browser-based Stone Age multiplayer game, written as Ruby 1.
 It is being ported to a single Go binary (`github.com/playbymail/shintolin`).
 The repository currently holds both: the complete original Ruby at the root, and the first pieces of the Go port.
 
-Phases 1 (the skeleton) and 2 (data and schema) of `PORTING.md` are done; phase 3 (accounts) is next.
-`cmd/shintolin` has the `serve` (the default), `initdb` and `version` subcommands, and `internal/web` serves `/healthz` and the embedded static files.
+Phases 1 (the skeleton), 2 (data and schema) and 3 (accounts) of `PORTING.md` are done; phase 4 (the read-only game view) is next.
+`cmd/shintolin` has the `serve` (the default), `initdb` and `version` subcommands.
+`internal/web` serves `/healthz`, the embedded static files, the home page (`/`, `/index.cgi`), `POST /signup.cgi`, and `/game.cgi`, which handles login and logout and otherwise shows a placeholder page.
+`internal/game` has the first rules: signup, the random source and the IP limit.
 The stylesheet, `faq.html` and the images have moved from the repository root to `internal/web/static/`; they are still served at their old URLs.
 `internal/data` loads and validates the static data from the embedded `data.json`, which has replaced `data.rb` as the source of truth.
 `internal/store` owns the SQLite database: `schema.sql`, the `View` and `Update` transactions, and the query methods on `*store.Tx`.
-The server does not open the database yet, and there are no pages and no accounts, so the `invite` subcommand described in `WORKFLOW.md` does not exist.
+Accounts are made through the signup form; the `invite` subcommand described in `WORKFLOW.md` does not exist, and there are no administrators yet.
 Check what is actually there before relying on those commands.
 
 ## Commands
@@ -78,6 +80,9 @@ Conventions to keep while porting:
 - Sentinel errors are untyped constants of type `cerrs.Error` (see `internal/dotenv` for the pattern).
 - Refer to static data by key (`d.Items.Key("log")`), never by a literal id.
   If the Ruby used a literal id, add the pair to `pinned` in `internal/data/validate.go`.
+- Handler tests build a site with `newSite` in `internal/web/accounts_test.go`: a temporary database, a clock the test moves, and a seeded random source.
+- Every POST from a logged-in browser must carry the session's `csrf` field; add it to each new form.
+- Pages are `html/template` files under `internal/web/templates/`, with the Ruby markup kept so `shintolin.css` applies unchanged.
 - Store tests use a database file under `t.TempDir()`; AP is in tenths (`ap_tenths`), and times are Unix seconds in UTC passed in from Go.
 - Go files start with the copyright and `SPDX-License-Identifier: AGPL-3.0-or-later` header used in `version.go`.
 

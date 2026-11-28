@@ -177,3 +177,12 @@ func (tx *Tx) SetWriting(x, y, z int, message string) error {
 func (tx *Tx) DeleteWritings(x, y int) error {
 	return tx.exec("DELETE FROM writings WHERE x = ? AND y = ?", x, y)
 }
+
+// CountTiles returns the number of tiles that have a row, which is the size
+// of the mapped world.
+//
+// Ruby: the third COUNT(*) query in index.cgi.
+func (tx *Tx) CountTiles() (int, error) {
+	n, _, err := tx.queryInt("SELECT COUNT(*) FROM grid")
+	return n, err
+}

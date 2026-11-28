@@ -343,3 +343,45 @@ func (tx *Tx) AddSkill(userID, skillID int) error {
 func (tx *Tx) RemoveSkill(userID, skillID int) error {
 	return tx.exec("DELETE FROM skills WHERE user_id = ? AND skill_id = ?", userID, skillID)
 }
+
+// SetPassword replaces a user's stored password hash.
+func (tx *Tx) SetPassword(userID int, hash string) error {
+	if err := tx.exec("UPDATE users SET password = ? WHERE id = ?", hash, userID); err != nil {
+		return err
+	}
+	if !tx.changed() {
+		return fmt.Errorf("user %d: %w", userID, ErrNotFound)
+	}
+	return nil
+}
+
+// SetActive marks a user as active or not. An inactive user has not played
+// for five days and is not shown on the map.
+//
+// Ruby: mysql_update('users', UserID, {'active'=>1}) in game.cgi, and
+// tick_inactive.
+func (tx *Tx) SetActive(userID int, active bool) error {
+	return tx.exec("UPDATE users SET active = ? WHERE id = ?", active, userID)
+}
+
+// CountActiveUsers returns the number of active users.
+//
+// Ruby: the first COUNT(*) query in index.cgi.
+func (tx *Tx) CountActiveUsers() (int, error) {
+	n, _, err := tx.queryInt("SELECT COUNT(*) FROM users WHERE active = 1")
+	return n, err
+}
+
+// SetDonated records whether a user has donated. A donor is exempt from
+// the IP limit.
+//
+// Ruby: the UPDATE in mondo.cgi.
+func (tx *Tx) SetDonated(userID int, donated bool) error {
+	if err := tx.exec("UPDATE users SET donated = ? WHERE id = ?", donated, userID); err != nil {
+		return err
+	}
+	if !tx.changed() {
+		return fmt.Errorf("user %d: %w", userID, ErrNotFound)
+	}
+	return nil
+}

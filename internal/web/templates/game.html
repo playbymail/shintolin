@@ -1,0 +1,46 @@
+<html>
+
+<head profile="http://www.w3.org/2005/10/profile">
+<meta charset="utf-8">
+<link rel="icon"
+      type="image/png"
+      href="images/favicon.ico">
+<title>Shintolin - Explore. Settle. Trade. Conquer.</title>
+<link rel="stylesheet" type="text/css" href="shintolin.css" />
+</head>
+<body>
+<div class="bigbox">
+
+<div class="gamebox statsbox">
+<b>{{.Name}}</b>
+</div>
+
+<div class="gamebox buttonsbox">
+  {{if .Links.Forum}}<a class="buttonlink" href="{{.Links.Forum}}">Forum</a>
+  {{end}}{{if .Links.Wiki}}<a class="buttonlink" href="{{.Links.Wiki}}">Help/Wiki</a>
+  {{end}}<a class="buttonlink" href="faq.html">FAQ</a>
+
+<form action="game.cgi" method="post" style="display:inline" >
+	<input type="submit" value="Log out" />
+	<input type="hidden" name="action" value="log out" />
+	<input type="hidden" name="csrf" value="{{.CSRF}}" />
+</form>
+
+</div>
+
+<table class="infotable">
+  <tr>
+    <td colspan="2">
+      <div style="opacity:.82" class="gamebox infobox">
+{{if .OverIPLimit}} <b><span class='ipwarning'>You have exceeded your IP limit for their day ({{.MaxIPHits}} hits). Please wait until tomorrow to play again.</span></b>
+<br>
+<br>
+{{end}}You are logged in. The game screen has not been ported yet.
+      </div>
+    </td>
+  </tr>
+</table>
+
+</div>
+</body>
+</html>

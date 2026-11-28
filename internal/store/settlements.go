@@ -165,3 +165,20 @@ func (tx *Tx) InhabitantIDs(settlementID int) ([]int, error) {
 		}, settlementID)
 	return ids, err
 }
+
+// CountSettlements returns the number of settlements.
+//
+// Ruby: the second COUNT(*) query in index.cgi.
+func (tx *Tx) CountSettlements() (int, error) {
+	n, _, err := tx.queryInt("SELECT COUNT(*) FROM settlements")
+	return n, err
+}
+
+// SettlementsOpenToNewUsers returns the settlements a new player may choose
+// to start in, in id order.
+//
+// Ruby: mysql_select('settlements', {'allow_new_users'=>1}) in index.cgi.
+func (tx *Tx) SettlementsOpenToNewUsers() ([]*Settlement, error) {
+	return tx.settlements("SELECT " + settlementColumns +
+		" FROM settlements WHERE allow_new_users = 1 ORDER BY id")
+}

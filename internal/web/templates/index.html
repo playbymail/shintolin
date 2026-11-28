@@ -1,0 +1,139 @@
+<html>
+<head profile="http://www.w3.org/2005/10/profile">
+<meta charset="utf-8">
+<link rel="icon"
+      type="image/png"
+      href="images/favicon.ico">
+<title>Shintolin - Home</title>
+<link rel="stylesheet" type="text/css" href="shintolin.css"/>
+</head>
+<body>
+<div class='bigbox' style='height:600px'>
+<table>
+<tr>
+<td>
+<img alt='Cave painting logo' src='images/cave_art.jpg' style='height:160px;display:inline' />
+</td>
+
+<td>
+<h1>Shintolin</h1>
+<h2>Explore. Settle. Trade. Conquer.</h2>
+<p><i>A free {{if .Links.Source}}<a href='{{.Links.Source}}'>open-source</a>{{else}}open-source{{end}} browser-based massively multiplayer game</i></p>
+</td>
+
+<td>
+<img alt='Cave painting logo' src='images/bw_huts.jpg' style='height:160px;display:inline' />
+</td>
+
+{{if .Links.Donate}}
+<td>
+<b>Please contribute to the server costs:</b><br/>
+<a class="buttonlink" href="{{.Links.Donate}}">Donate</a><br/>
+<i>The IP limit is lifted for players who have donated.</i><br/>
+</td>
+{{end}}
+</tr>
+</table>
+
+<table>
+<tr>
+
+<td>
+
+<div class='beigebox' style='width:15em'>
+<b>Active Users: {{.ActiveUsers}}</b>
+<br>
+<b>Settlements: {{.Settlements}}</b>
+<br>
+<b>Map: {{.Tiles}} squares</b>
+</div>
+
+
+<div class='beigebox' style='width:15em;margin-top:4px'>
+<b>Sign in:</b><hr/>
+{{if eq .Msg "bad_pw"}}	<b>Incorrect username or password</b>
+{{else if eq .Msg "account_made"}}	<b>Player {{.Username}} created! You may now log in:</b>
+{{end}}
+<form method='POST' action='game.cgi'>
+Username: <br>
+<input type='text' class='text' name='username' maxLength='24'><br>
+Password: <br>
+<input type='password' class='text' name='password' maxLength='72'>
+<hr>
+<input type='submit' style='margin-left:auto;margin-right:0px' value='Login'>
+</form>
+
+</div>
+
+<div class='beigebox' style='width:15em;margin-top:4px'>
+{{if .Links.Forum}}<a class="buttonlink" href="{{.Links.Forum}}">Forum</a>
+{{end}}{{if .Links.Wiki}}<a class="buttonlink" href="{{.Links.Wiki}}">Help/Wiki</a>
+{{end}}<a class="buttonlink" href="faq.html">FAQ</a>
+</div>
+
+</td>
+
+<td>
+<div class='beigebox' style='width:30em'>
+<i>Humanity has wandered the world of Shintolin for millenia, hunting and gathering to survive. But some grow tired of the nomadic life, and are beginning to settle down. Forests make way for farmland, villages grow into towns and cities, and civilisations seek wealth, power, and glory.</i>
+
+<hr>
+
+<b>Hunt, or farm. Fight, or heal. Build, or conquer. Join hundreds of players in a free, browser-based world.</b>
+
+<hr>
+
+<div style='text-align:left;font-style:italic;'>
+<ul>
+<li>Work with other players to build a village, or try and survive the dangers of the wilderness</li>
+<li>Find your fortune through farming, crafting, or trading</li>
+<li>Explore a dynamic world, where every item, building and town is player-created</li>
+<li>Shape the landscape, and write your own chapter in the history of Shintolin</li>
+</ul>
+</div>
+</td>
+
+<td>
+
+<div class='beigebox' style='width:15em'>
+<b>Create New Account:</b>
+<hr>
+{{if eq .Msg "too_long"}}	<b>Username or password too long</b>
+{{else if eq .Msg "too_short"}}	<b>Username or password too short</b>
+{{else if eq .Msg "name_taken"}}	<b>Username is already taken</b>
+{{else if eq .Msg "pw_not_match"}}	<b>Passwords do not match</b>
+{{else if eq .Msg "bad_name"}}	<b>Username contains characters that cannot be used</b>
+{{else if eq .Msg "bad_email"}}	<b>E-mail address too long</b>
+{{end}}
+{{if ne .Msg "account_made"}}
+    <form method='POST' action='signup.cgi'>
+    Username: <br>
+    <input type='text' class='text' name='username' maxLength='24'><br>
+    E-mail: <br>
+    <input type='text' class='text' name='email' maxLength='100'><br>
+    Password: <br>
+    <input type='password' class='text' name='password_1' maxLength='72'><br>
+    Re-enter password: <br>
+    <input type='password' class='text' name='password_2' maxLength='72'><br>
+    Settlement (optional, and can be changed later): <br>
+	<select name="settlement" style="width:10em">
+		<option value="0">None</option>
+{{range .OpenSettlements}}		<option value="{{.ID}}"{{if eq .ID $.Settlement}} selected="yes"{{end}}>{{.Name}}, {{.Motto}}</option>
+{{end}}	</select>
+    <hr>
+    <input type='submit' value='Sign Up Now!' />
+    </form>
+{{else}}	<b>Player {{.Username}} created! You may now log in.</b>
+{{end}}
+</div>
+
+</td>
+
+</tr>
+</table>
+</div>
+<br>
+
+{{.News}}
+</body>
+</html>

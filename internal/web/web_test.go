@@ -12,11 +12,7 @@ import (
 
 func newTestHandler(t *testing.T) http.Handler {
 	t.Helper()
-	h, err := NewHandler(Config{})
-	if err != nil {
-		t.Fatalf("NewHandler: %v", err)
-	}
-	return h
+	return newSite(t, Config{}).handler
 }
 
 func TestStaticFiles(t *testing.T) {
@@ -84,7 +80,8 @@ func TestNotServed(t *testing.T) {
 		path   string
 		want   int
 	}{
-		{http.MethodGet, "/", http.StatusNotFound},
+		{http.MethodGet, "/templates/index.html", http.StatusNotFound},
+		{http.MethodGet, "/news.html", http.StatusNotFound},
 		{http.MethodGet, "/images/", http.StatusNotFound},
 		{http.MethodGet, "/images", http.StatusNotFound},
 		{http.MethodGet, "/images/missing.jpg", http.StatusNotFound},

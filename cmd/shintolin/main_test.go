@@ -132,10 +132,11 @@ func TestServe(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
+	db := filepath.Join(t.TempDir(), "game.db")
 	var stderr syncBuffer
 	done := make(chan error, 1)
 	go func() {
-		done <- run(ctx, []string{"-env", "test", "serve", "-addr", "127.0.0.1:0"}, io.Discard, &stderr)
+		done <- run(ctx, []string{"-env", "test", "serve", "-addr", "127.0.0.1:0", "-db", db}, io.Discard, &stderr)
 	}()
 
 	const marker = "listening on "
@@ -159,7 +160,8 @@ func TestServe(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 
-	for _, path := range []string{"/healthz", "/shintolin.css", "/images/parchmentbg.jpg"} {
+	// The home page reads the database, which serve created.
+	for _, path := range []string{"/healthz", "/shintolin.css", "/images/parchmentbg.jpg", "/"} {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+path, nil)
 		if err != nil {
 			t.Fatal(err)

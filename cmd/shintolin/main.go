@@ -177,7 +177,7 @@ func initDB(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 }
 
 // serve runs the web server until ctx is cancelled, then shuts it down.
-func serve(ctx context.Context, env string, args []string, stderr io.Writer) error {
+func serve(ctx context.Context, env string, args []string, stderr io.Writer) (err error) {
 	cfg, err := parseServeFlags(args, stderr)
 	if err != nil {
 		return err
@@ -185,11 +185,33 @@ func serve(ctx context.Context, env string, args []string, stderr io.Writer) err
 
 	// A misspelt key in the static data stops the server here, at startup,
 	// instead of being ignored until a player trips over it.
-	if _, err := data.Load(); err != nil {
+	d, err := data.Load()
+	if err != nil {
 		return err
 	}
 
-	handler, err := web.NewHandler(web.Config{TrustProxy: cfg.trustProxy})
+	// Opening the database applies the schema too, so a new database, or
+	// one from an older version that lacks a table, needs no separate step.
+	st, err := store.Open(cfg.db)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, st.Close()) }()
+	if err := st.InitSchema(ctx); err != nil {
+		return err
+	}
+
+	handler, err := web.NewHandler(web.Config{
+		Store:      st,
+		Data:       d,
+		TrustProxy: cfg.trustProxy,
+		Links: web.Links{
+			Forum:  os.Getenv("SHINTOLIN_FORUM_URL"),
+			Wiki:   os.Getenv("SHINTOLIN_WIKI_URL"),
+			Source: os.Getenv("SHINTOLIN_SOURCE_URL"),
+			Donate: os.Getenv("SHINTOLIN_DONATE_URL"),
+		},
+	})
 	if err != nil {
 		return err
 	}
@@ -203,8 +225,6 @@ func serve(ctx context.Context, env string, args []string, stderr io.Writer) err
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
-	// The database is not opened yet; the path is reported so a wrong
-	// setting is visible before the phase that uses it.
 	fmt.Fprintf(stderr, "shintolin %s: env %s, database %s, trust-proxy %t\n",
 		shintolin.Version().String(), env, cfg.db, cfg.trustProxy)
 	fmt.Fprintf(stderr, "listening on http://%s\n", ln.Addr())

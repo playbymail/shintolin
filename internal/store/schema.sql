@@ -20,6 +20,8 @@
 --     Zero means "never".
 --   * ips.ip has no length limit; varchar(14) could not hold an IPv6 address.
 --   * The MySQL enums are text columns with CHECK constraints.
+--   * sessions is new. The original kept the user id and the MD5 of the
+--     password in a cookie; see PORTING.md section 5.5.
 --   * Unsigned columns have CHECK (... >= 0). MySQL clamped a negative value
 --     to zero without complaint; the store methods clamp explicitly, and the
 --     constraint turns a missed clamp into an error instead of bad data.
@@ -165,3 +167,15 @@ CREATE TABLE IF NOT EXISTS writings (
     message TEXT    NOT NULL,
     PRIMARY KEY (x, y, z)
 ) STRICT, WITHOUT ROWID;
+
+-- A logged-in browser. The cookie holds a random token; only its SHA-256 is
+-- stored, so a copy of the database does not hold working credentials.
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT    PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users (id),
+    csrf       TEXT    NOT NULL,
+    created    INTEGER NOT NULL,
+    expires    INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+
+CREATE INDEX IF NOT EXISTS sessions_expires ON sessions (expires);
