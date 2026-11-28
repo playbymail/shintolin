@@ -385,3 +385,16 @@ func (tx *Tx) SetDonated(userID int, donated bool) error {
 	}
 	return nil
 }
+
+// SetPosition puts a user at (x, y) on floor z.
+//
+// Ruby: mysql_update('users', user_id, {'x'=>x, 'y'=>y, 'z'=>z}) in move.
+func (tx *Tx) SetPosition(userID, x, y, z int) error {
+	if err := tx.exec("UPDATE users SET x = ?, y = ?, z = ? WHERE id = ?", x, y, z, userID); err != nil {
+		return err
+	}
+	if !tx.changed() {
+		return fmt.Errorf("user %d: %w", userID, ErrNotFound)
+	}
+	return nil
+}

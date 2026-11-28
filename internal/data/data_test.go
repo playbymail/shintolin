@@ -228,10 +228,14 @@ const minimal = `{
   "item": {
     "stick": {"id": 1, "name": "stick", "plural": "sticks"},
     "log":   {"id": 15, "name": "log", "plural": "logs"},
-    "wheat": {"id": 21, "name": "wheat", "plural": "wheat"}
+    "wheat": {"id": 21, "name": "wheat", "plural": "wheat"},
+    "fist": {"id": 24, "name": "fist", "plural": "fists"}
   },
   "region": {"Wilderness": {"id": 3, "name": "The Wilderness"}},
-  "skill": {"mountaineering": {"id": 17, "name": "mountaineering", "type": "wanderer"}},
+  "skill": {
+    "lumberjack": {"id": 15, "name": "lumberjack", "type": "crafter"},
+    "mountaineering": {"id": 17, "name": "mountaineering", "type": "wanderer"}
+  },
   "terrain": {
     "grassland":   {"id": 1, "ap": 1, "image": "a.jpg", "description": "d"},
     "wilderness":  {"id": 3, "ap": 2, "image": "a.jpg", "description": "d"},

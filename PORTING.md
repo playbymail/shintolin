@@ -174,6 +174,8 @@ The code leans on that through globals (`$user`, `$target`, `$params`, `$ip_hits
   Read-only pages do not take the lock.
 - Objects cached their row on first use, and pages work around that by re-creating them (`$user = User.new(UserID)` after the action).
   In Go, load explicitly, and reload after an action before rendering.
+- As built in phase 4: the context value is `game.Turn` (the transaction, the data, the clock, the random source, the viewer and the viewer's IP hits), and the rules are methods on it.
+  A `Turn` caches no rows, so what it reports is true after a write in the same transaction.
 - Ruby patches `NilClass` so `nil.exists?`, `nil.name`, `nil.each` and `nil.include?` all work.
   Every such call site needs a real nil check in Go; `say` with no target and `user.settlement` for the homeless are the common ones.
 
@@ -211,6 +213,19 @@ The code leans on that through globals (`$user`, `$target`, `$params`, `$ip_hits
   Profile and settlement image URLs must be restricted to `http`/`https`.
 - `insert_breaks` stores `<br>` in descriptions.
   Store the raw text and convert newlines at render time; convert old rows during import.
+
+As built in phase 4:
+
+- The game package writes the HTML that the Ruby wrote in `functions.rb`: descriptions, messages, and the links to players and settlements (`html_userlink`, `Settlement#link`), because `insert_names` and `describe_occupants` need them.
+  Those functions return strings, say in their doc comments that the strings are HTML, and escape what players supplied.
+  `internal/web/views.go` marks them `template.HTML`; everything else on the page is escaped by `html/template`.
+- Names, descriptions, mottos and writing are stored as typed and escaped when shown.
+- The body of a row in `messages` is the one exception: it is stored as HTML and shown as it is.
+  **An action that stores a message must escape any player text it puts in the body** (`say`, `chat`, `/me`).
+- The form builders return view structs (`actionForm`, `selectBox`, `mapTile`), and `game.html` holds the markup.
+  The map still reads each tile, its animals and its occupants one tile at a time, as `html_tile` did; the bounding-box queries are still to do.
+- The item and the target a player chose stay selected on the page that answers the request, as `$params` and `$target` did.
+- The Skills, Map, Rankings and Chat buttons link to pages that arrive in phases 5 and 7; until then they answer 404.
 
 ### 5.5 Sessions and limits
 
@@ -268,9 +283,10 @@ Each phase ends with something that runs.
    Index page, signup, login, sessions, logout, rate limit.
    *Done when:* a new player can sign up, log in and log out.
    `game.cgi` shows a placeholder page with the player's name, the IP warning and the Log out button; phase 4 replaces it.
-4. **Read-only game view.**
+4. **Read-only game view.** *(Done.)*
    `game.cgi` rendering with the `refresh` action only: location, map, inventory, player stats, messages, action forms; plus `describe.go` and `clock.go`.
    *Done when:* a player sees the full game screen for their tile.
+   `game.cgi` does no action but log out; any other shows the screen as `refresh` does, and phase 5 adds the dispatcher where the handler says so.
 5. **Actions.**
    In dependency order, with tests for each batch:
 
@@ -329,6 +345,20 @@ Fix (crashes, dead code, security):
   `ChangeInventory` and `ChangeStockpile` cap it; nothing gives more than 1000 of an item at once, so no outcome changes.
 - `mysql_change_stockpile` duplicated `mysql_change_inv` for tiles without the upper limit.
   It was used only by `tick_rot_food`; `ChangeStockpile` replaces both.
+- `Building#writing` called `population` on `nil` for a totem pole whose tile belongs to no settlement (one in reach of a second totem pole), which crashed the page.
+  Such a totem pole now has no writing.
+- A building id, an animal type or a user id that the data or the database does not know crashed whatever page showed it.
+  An unknown building is no building, an unknown animal is not listed, and a link to a user who is gone is empty.
+- A whisper to nobody, overheard, read `Ugmumbled something under their breath`.
+  It has its space.
+- `html_option_animal` marked an animal as selected when the target of the request was a player with the same id.
+  The kind of target must match now.
+- `Settlement#link` turned double quotes in the description into single ones to keep the `title` attribute whole.
+  Escaping does that, and the quotes stay double.
+- `dir_to_offset` wrote `when 'N' || 'North'`, which tests only `'N'`, so the long compass names never matched (apart from `Northwest`).
+  Nothing sent them; `DirToOffset` does not accept them either.
+- Tooltips cut a description at 140 bytes, which could split a character.
+  The cut now falls between characters.
 
 Preserve and document (affects balance; change only on purpose):
 
@@ -364,6 +394,20 @@ Preserve and document (affects balance; change only on purpose):
   A tile within reach of two totems therefore belongs to neither.
   `SettlementsInRect` returns them all, and the rule is for the game package to keep.
 - The `field` and `dirt_track` buildings have no `:materials`; `build` iterates over `nil`, which the `NilClass` patch allows.
+- A building's bonuses and actions belong to its tile, not its inside: `ap_recovery`, `item_building_bonus` and `user_actions` never look at `z`.
+  A player standing outside a hut recovers AP as one inside does.
+- `altitude_mod` allows a step one level up or one level down.
+  Two levels down is refused just as two levels up is.
+- `html_userlink` shows a player's hp, to those with triage, when it is below `Max_HP` (50), not below the player's own `maxhp`.
+- `user_actions` offers Write on any building, the unwritable ones included, and Sow lists every plantable item whether the player has one or not.
+  The actions themselves refuse.
+- A dazed player is offered `:offer`, which no form or function ever used.
+  `ActOffer` is kept so the list of actions matches.
+- A repair that needs none of a material lists it as nothing: `Repair Hut (13ap, , )`.
+- `minutes_to_hour` says 61 minutes on the hour, and `Float#to_t` never uses the singular: `1 minutes ago`.
+- In the wilderness at the origin the way home has no name: `Civilisation is somewhere to the .`
+- A message with no target has its `$TARGET` replaced by `0`.
+- Lists that the Ruby built by walking a hash (inventory, craft and build menus, materials, animals on a tile) are in id order.
 
 Add to this list while porting; anything surprising in the Ruby goes here with a decision, instead of being quietly normalised.
 

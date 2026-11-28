@@ -1,4 +1,15 @@
-<html>
+{{define "form"}}
+<form action="game.cgi" method="post" {{if .Inline}}style="display:inline" {{end}}>
+	<input type="submit" value="{{.Label}}" />
+	<input type="hidden" name="action" value="{{.Action}}" />
+	<input type="hidden" name="csrf" value="{{.CSRF}}" />
+{{range .Parts}}{{if .Select}}
+	<select name="{{.Select.Name}}"{{if .Select.Wide}} style="width:10em"{{end}}>
+{{range .Select.Options}}		<option {{if .Selected}}selected="yes" {{end}}value="{{.Value}}">{{.Label}}</option>
+{{end}}	</select>
+{{else if .TextBox}}<input type="text" class="text" name="text" maxlength="{{.TextBox}}" style="width:300px" />{{else}}{{.Text}}{{end}}{{end}}
+</form>
+{{end}}<html>
 
 <head profile="http://www.w3.org/2005/10/profile">
 <meta charset="utf-8">
@@ -11,14 +22,38 @@
 <body>
 <div class="bigbox">
 
+<div class="map">
+<div class="locationbox">{{.LocationBar}}</div>
+<table>{{$csrf := .CSRF}}{{range .Map}}
+	<tr>
+{{range .}}		<td class="map" style="background-image:url('{{.Image}}')">{{with .Move}}
+			<form method="POST" action="game.cgi">
+				<input class="movebutton" type="submit" value="{{.Label}}"/>
+				<input type="hidden" name="action" value="move" />
+				<input type="hidden" name="x" value="{{.X}}" />
+				<input type="hidden" name="y" value="{{.Y}}" />
+				<input type="hidden" name="z" value="{{.Z}}" />
+				<input type="hidden" name="csrf" value="{{$csrf}}" />
+			</form>{{end}}{{if .Building}}<span class="mapdata" style="color:#990000">{{.Building}}</span><br>{{end}}{{range .Animals}}<span class="mapdata" style="color:#0000BB">{{.}}</span><br>{{end}}{{if .People}}<span class="mapdata">{{.People}}</span>{{end}}
+		</td>
+{{end}}	</tr>
+{{end}}</table>
+</div>
+
 <div class="gamebox statsbox">
-<b>{{.Name}}</b>
+{{with .Player}}You are {{.Link}}. HP: <b>{{.HP}}/{{.MaxHP}}</b> AP: <b>{{.AP}}/{{.MaxAP}}</b> <span style="font-size:80%">({{.Recovery}} AP/hour)</span> Hunger: <b>{{.Hunger}}/{{.MaxHunger}}</b>
+<br>
+Level: <b>{{.Level}}</b>&nbsp;&nbsp;<b>XP:</b> Wanderer: <b>{{.WanderXP}}</b> Herbalist: <b>{{.HerbalXP}}</b> Crafter: <b>{{.CraftXP}}</b> Warrior: <b>{{.WarriorXP}}</b>{{end}}
 </div>
 
 <div class="gamebox buttonsbox">
+  <a class="buttonlink" href="skills.cgi">Skills</a>
+  <a class="buttonlink" href="map.cgi">Map</a>
+  <a class="buttonlink" href="rankings.cgi">Rankings</a>
   {{if .Links.Forum}}<a class="buttonlink" href="{{.Links.Forum}}">Forum</a>
   {{end}}{{if .Links.Wiki}}<a class="buttonlink" href="{{.Links.Wiki}}">Help/Wiki</a>
-  {{end}}<a class="buttonlink" href="faq.html">FAQ</a>
+  {{end}}<a class="buttonlink" href="chat.cgi">Chat</a>
+  <a class="buttonlink" href="faq.html">FAQ</a>
 
 <form action="game.cgi" method="post" style="display:inline" >
 	<input type="submit" value="Log out" />
@@ -31,16 +66,45 @@
 <table class="infotable">
   <tr>
     <td colspan="2">
+      <div style="opacity:.82" class="gamebox actionbox">
+{{range .Forms}}{{template "form" .}}{{end}}{{.NoAP}}
+      </div>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
       <div style="opacity:.82" class="gamebox infobox">
-{{if .OverIPLimit}} <b><span class='ipwarning'>You have exceeded your IP limit for their day ({{.MaxIPHits}} hits). Please wait until tomorrow to play again.</span></b>
+        <div style="beigeoverlay">
+{{if .Dazed}}<b><i>{{.Dazed}}</i></b>
 <br>
+{{end}}{{if .Outcome}}<b>{{.Outcome}}</b>
+{{end}}{{if .Tired}} <b>{{.Tired}}</b>
+{{else if .OverIPLimit}} <b><span class='ipwarning'>You have exceeded your IP limit for their day ({{.MaxIPHits}} hits). Please wait until tomorrow to play again.</span></b>
+{{end}}{{if or .Outcome .Tired .OverIPLimit}}<br>
 <br>
-{{end}}You are logged in. The game screen has not been ported yet.
+{{end}}{{.Location}}
+        </div>
+      </div>
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <div style="opacity:.82" class="gamebox invbox">
+        <b>Weight: {{.Weight}}</b>
+	<hr>
+        <i>You are carrying:</i>
+{{range .Inventory}}<div title="{{.Title}}">{{.Text}}</div>{{end}}
+      </div>
+    </td>
+    <td>
+{{if .Messages}}<div class="gamebox msgbox">{{range .Messages}}
+	<div class='{{.Type}}'>{{.HTML}}</div>{{end}}</div>
+{{end}}      <div class="gamebox chatbox">
+        <i>The chat box has been moved. <a href='chat.cgi'>Chat here</a>.</i>
       </div>
     </td>
   </tr>
 </table>
-
 </div>
 </body>
 </html>

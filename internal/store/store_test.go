@@ -1021,3 +1021,24 @@ func TestViewIsolation(t *testing.T) {
 		t.Errorf("View after commit: %v", err)
 	}
 }
+
+func TestSetPosition(t *testing.T) {
+	s := newStore(t)
+	update(t, s, func(tx *Tx) error {
+		id := addUser(t, tx, "Ug")
+		if err := tx.SetPosition(id, 7, -3, 1); err != nil {
+			return err
+		}
+		u, err := tx.UserByID(id)
+		if err != nil {
+			return err
+		}
+		if u.X != 7 || u.Y != -3 || u.Z != 1 {
+			t.Errorf("position = %d,%d,%d; want 7,-3,1", u.X, u.Y, u.Z)
+		}
+		if err := tx.SetPosition(id+1, 0, 0, 0); !errors.Is(err, ErrNotFound) {
+			t.Errorf("moving nobody = %v, want ErrNotFound", err)
+		}
+		return nil
+	})
+}

@@ -15,10 +15,12 @@ Shintolin is a 2010 browser-based Stone Age multiplayer game, written as Ruby 1.
 It is being ported to a single Go binary (`github.com/playbymail/shintolin`).
 The repository currently holds both: the complete original Ruby at the root, and the first pieces of the Go port.
 
-Phases 1 (the skeleton), 2 (data and schema) and 3 (accounts) of `PORTING.md` are done; phase 4 (the read-only game view) is next.
+Phases 1 (the skeleton), 2 (data and schema), 3 (accounts) and 4 (the read-only game view) of `PORTING.md` are done; phase 5 (the actions) is next.
 `cmd/shintolin` has the `serve` (the default), `initdb` and `version` subcommands.
-`internal/web` serves `/healthz`, the embedded static files, the home page (`/`, `/index.cgi`), `POST /signup.cgi`, and `/game.cgi`, which handles login and logout and otherwise shows a placeholder page.
-`internal/game` has the first rules: signup, the random source and the IP limit.
+`internal/web` serves `/healthz`, the embedded static files, the home page (`/`, `/index.cgi`), `POST /signup.cgi`, and `/game.cgi`, which handles login and logout and shows the game screen; it performs no other action yet.
+`internal/game` has signup, the random source, the IP limit, the clock (`clock.go`), the read-only rules (`rules.go`) and the text and links (`describe.go`).
+The rules are methods on `game.Turn`, which carries the transaction, the data, the clock, the random source and the viewer for one request.
+`internal/web/views.go` builds the view structs that `templates/game.html` lays out.
 The stylesheet, `faq.html` and the images have moved from the repository root to `internal/web/static/`; they are still served at their old URLs.
 `internal/data` loads and validates the static data from the embedded `data.json`, which has replaced `data.rb` as the source of truth.
 `internal/store` owns the SQLite database: `schema.sql`, the `View` and `Update` transactions, and the query methods on `*store.Tx`.
@@ -80,6 +82,8 @@ Conventions to keep while porting:
 - Sentinel errors are untyped constants of type `cerrs.Error` (see `internal/dotenv` for the pattern).
 - Refer to static data by key (`d.Items.Key("log")`), never by a literal id.
   If the Ruby used a literal id, add the pair to `pinned` in `internal/data/validate.go`.
+- Functions in `internal/game` that return HTML say so in their doc comments and escape player-supplied text; the body of a stored message is HTML already, so an action must escape player text before storing it (`PORTING.md` section 5.4).
+- Game tests that need a database use `inWorld` in `internal/game/describe_test.go`; game screen tests use `newScene` in `internal/web/game_test.go`.
 - Handler tests build a site with `newSite` in `internal/web/accounts_test.go`: a temporary database, a clock the test moves, and a seeded random source.
 - Every POST from a logged-in browser must carry the session's `csrf` field; add it to each new form.
 - Pages are `html/template` files under `internal/web/templates/`, with the Ruby markup kept so `shintolin.css` applies unchanged.

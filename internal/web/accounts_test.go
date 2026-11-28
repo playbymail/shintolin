@@ -443,7 +443,7 @@ func TestSignUpLogInLogOut(t *testing.T) {
 		t.Fatalf("GET /game.cgi: status %d", rec.Code)
 	}
 	body := rec.Body.String()
-	if !strings.Contains(body, "<b>Ug</b>") || !strings.Contains(body, `value="Log out"`) {
+	if !strings.Contains(body, ">Ug</a>") || !strings.Contains(body, `value="Log out"`) {
 		t.Errorf("game page lacks the name or the log out button:\n%s", body)
 	}
 	if strings.Contains(body, "ipwarning") {
@@ -570,7 +570,7 @@ func TestLoginReplacesSession(t *testing.T) {
 	rec := s.post("/game.cgi", url.Values{"username": {"Og"}, "password": {"hunter2"}}, first)
 	wantRedirect(t, rec, "/game.cgi")
 	second := sessionCookieOf(rec)
-	if body := s.get("/game.cgi", second).Body.String(); !strings.Contains(body, "<b>Og</b>") {
+	if body := s.get("/game.cgi", second).Body.String(); !strings.Contains(body, ">Og</a>") {
 		t.Error("the new session is not Og's")
 	}
 	wantRedirect(t, s.get("/game.cgi", first), "/index.cgi?msg=bad_pw")

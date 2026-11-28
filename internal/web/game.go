@@ -21,24 +21,12 @@ const (
 // sends: its label in lower case, as html_action_form made it.
 const actionLogOut = "log out"
 
-// gamePage is what the game template shows. Until the game screen is
-// ported it is little more than proof of being logged in.
-type gamePage struct {
-	Links Links
-	Name  string
-	CSRF  string
-	// OverIPLimit is true when the player's address has used up its hits
-	// for the day.
-	OverIPLimit bool
-	MaxIPHits   int
-}
-
 // game is the hub of the site, as game.cgi was: the login form posts to it,
 // every action posts to it, and it shows the game screen.
 //
-// Ruby: game.cgi as far as the IP hit and the active flag, and
-// get_validated_id. The actions and the screen are not ported yet; the only
-// action is log out. Differences:
+// Ruby: game.cgi and get_validated_id. The screen is built by
+// buildGamePage. The actions are not ported yet: the only ones are log out
+// and refresh, and any other shows the screen as refresh does. Differences:
 //
 //   - A login is accepted only from a POST. The Ruby took the name and the
 //     password from the query string as readily.
@@ -67,7 +55,7 @@ func (s *server) game(w http.ResponseWriter, r *http.Request) {
 	now := s.cfg.Now()
 	ip := clientIP(r, s.cfg.TrustProxy)
 
-	page := gamePage{Links: s.cfg.Links, MaxIPHits: game.MaxIPHits}
+	var page gamePage
 	loggedOut := false
 	err := s.cfg.Store.Update(r.Context(), func(tx *store.Tx) error {
 		session, err := tx.SessionByTokenHash(tokenHash, now)
@@ -100,10 +88,22 @@ func (s *server) game(w http.ResponseWriter, r *http.Request) {
 		if err := tx.ExtendSession(tokenHash, now.Add(sessionLifetime)); err != nil {
 			return err
 		}
-		page.Name = user.Name
-		page.CSRF = session.CSRF
-		page.OverIPLimit = game.OverIPLimit(hits)
-		return nil
+
+		// The actions go here: those of input_action in game.cgi, run
+		// only if can_act? allows, each returning the outcome to show.
+		outcome := ""
+
+		// Read the player again: the screen shows them as they are now.
+		if user, err = tx.UserByID(user.ID); err != nil {
+			return err
+		}
+		turn := &game.Turn{
+			Tx: tx, Data: s.cfg.Data, Now: now, Rand: s.cfg.Rand,
+			Viewer: user, IPHits: hits,
+		}
+		page, err = buildGamePage(turn, user, session.CSRF, outcome, r.PostForm)
+		page.Links = s.cfg.Links
+		return err
 	})
 	switch {
 	case errors.Is(err, errNoSession):
