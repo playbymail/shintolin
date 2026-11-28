@@ -1,0 +1,14 @@
+*~
+*.db
+*.db-*
+*.exe
+*.swp
+.env.local
+.env.*.local
+.idea/
+games/
+mysql*
+tmp/
+
+# sometimes agents drop build artifacts in the root
+/shintolin

@@ -1,0 +1,173 @@
+// Copyright (c) 2026 Michael D Henderson.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// Command shintolin serves the game.
+//
+//	shintolin -env <environment> [serve [-addr host:port] [-db path] [-trust-proxy]]
+//	shintolin version
+package main
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"strconv"
+	"syscall"
+	"time"
+
+	"github.com/playbymail/shintolin"
+	"github.com/playbymail/shintolin/internal/cerrs"
+	"github.com/playbymail/shintolin/internal/dotenv"
+	"github.com/playbymail/shintolin/internal/web"
+)
+
+const (
+	ErrUnknownCommand = cerrs.Error("unknown command")
+)
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	err := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	stop()
+	if errors.Is(err, flag.ErrHelp) {
+		os.Exit(2)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "shintolin:", err)
+		os.Exit(1)
+	}
+}
+
+// run parses the global flags and runs one subcommand; with none it serves.
+// It returns when the subcommand finishes or ctx is cancelled.
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	global := flag.NewFlagSet("shintolin", flag.ContinueOnError)
+	global.SetOutput(stderr)
+	global.Usage = func() {
+		fmt.Fprintln(stderr, "usage: shintolin -env <environment> [command] [flags]")
+		fmt.Fprintln(stderr, "\ncommands:")
+		fmt.Fprintln(stderr, "  serve      run the web server (the default)")
+		fmt.Fprintln(stderr, "  version    print the version")
+		fmt.Fprintln(stderr, "\nflags:")
+		global.PrintDefaults()
+	}
+	env := global.String("env", os.Getenv("PBEM_ENV"),
+		"environment: development, test, production or agent (default $PBEM_ENV)")
+	if err := global.Parse(args); err != nil {
+		return err
+	}
+
+	command, rest := "serve", global.Args()
+	if len(rest) > 0 {
+		command, rest = rest[0], rest[1:]
+	}
+
+	switch command {
+	case "version":
+		_, err := fmt.Fprintln(stdout, shintolin.Version().String())
+		return err
+	case "serve":
+		// The environment files supply the defaults for the serve flags,
+		// so they are loaded before those flags are defined.
+		if err := dotenv.Load(*env); err != nil {
+			return fmt.Errorf("-env %q: %w", *env, err)
+		}
+		return serve(ctx, *env, rest, stderr)
+	default:
+		return fmt.Errorf("%q: %w", command, ErrUnknownCommand)
+	}
+}
+
+// serveConfig is the result of parsing the serve flags.
+type serveConfig struct {
+	addr       string
+	db         string
+	trustProxy bool
+}
+
+// parseServeFlags reads the serve flags, taking each default from the
+// SHINTOLIN_ variable of the same meaning.
+func parseServeFlags(args []string, stderr io.Writer) (serveConfig, error) {
+	var cfg serveConfig
+
+	// A bad SHINTOLIN_TRUST_PROXY must not silently turn the setting off.
+	trustProxy := false
+	if v, ok := os.LookupEnv("SHINTOLIN_TRUST_PROXY"); ok && v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return cfg, fmt.Errorf("SHINTOLIN_TRUST_PROXY=%q: not a boolean", v)
+		}
+		trustProxy = b
+	}
+
+	fs := flag.NewFlagSet("shintolin serve", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.StringVar(&cfg.addr, "addr",
+		net.JoinHostPort(
+			cmp.Or(os.Getenv("SHINTOLIN_HOST"), "localhost"),
+			cmp.Or(os.Getenv("SHINTOLIN_PORT"), "8080")),
+		"listen address (default from $SHINTOLIN_HOST and $SHINTOLIN_PORT)")
+	fs.StringVar(&cfg.db, "db", cmp.Or(os.Getenv("SHINTOLIN_DATABASE"), "shintolin.db"),
+		"database file (default from $SHINTOLIN_DATABASE)")
+	fs.BoolVar(&cfg.trustProxy, "trust-proxy", trustProxy,
+		"take the client address from X-Forwarded-For (default from $SHINTOLIN_TRUST_PROXY)")
+	if err := fs.Parse(args); err != nil {
+		return cfg, err
+	}
+	if fs.NArg() > 0 {
+		return cfg, fmt.Errorf("serve: unexpected argument %q", fs.Arg(0))
+	}
+	return cfg, nil
+}
+
+// serve runs the web server until ctx is cancelled, then shuts it down.
+func serve(ctx context.Context, env string, args []string, stderr io.Writer) error {
+	cfg, err := parseServeFlags(args, stderr)
+	if err != nil {
+		return err
+	}
+
+	handler, err := web.NewHandler(web.Config{TrustProxy: cfg.trustProxy})
+	if err != nil {
+		return err
+	}
+
+	ln, err := net.Listen("tcp", cfg.addr)
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	// The database is not opened yet; the path is reported so a wrong
+	// setting is visible before the phase that uses it.
+	fmt.Fprintf(stderr, "shintolin %s: env %s, database %s, trust-proxy %t\n",
+		shintolin.Version().String(), env, cfg.db, cfg.trustProxy)
+	fmt.Fprintf(stderr, "listening on http://%s\n", ln.Addr())
+
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- srv.Serve(ln) }()
+
+	select {
+	case err := <-serveErr:
+		return err
+	case <-ctx.Done():
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("shutdown: %w", err)
+	}
+	fmt.Fprintln(stderr, "stopped")
+	return nil
+}

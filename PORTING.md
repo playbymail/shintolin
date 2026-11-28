@@ -1,0 +1,320 @@
+# Porting Shintolin from Ruby + CGI to Go
+
+A plan for replacing the Ruby 1.8 CGI scripts with one Go binary that serves the game, runs the periodic ticks, and owns the database.
+
+## 1. Where we start
+
+| Piece            | Files                                    | Size                                   | Notes |
+|------------------|------------------------------------------|----------------------------------------|-------|
+| Game rules       | `functions.rb`                           | 3,021 lines, ~140 functions, 5 classes | Actions, ticks, text description, auth |
+| HTML helpers     | `functions-html.rb`                      | 559 lines, 23 functions                | HTML built by string concatenation |
+| DB helpers       | `functions-mysql.rb`, `mysql-connect.rb` | 360 lines                              | Hash-to-SQL builder over a global `$mysql` |
+| Static game data | `data.rb`                                | 2,111 lines                            | One literal `$Data` hash: 14 animals, 17 buildings, 48 items, 28 regions, 37 skills, 34 terrains, 3 weapon classes |
+| Pages            | 15 `*.cgi` + `game_display.rb`           | ~1,500 lines                           | One script per URL |
+| Ticks            | `crons-*.rb`, `cronjobs`                 | 3 scripts                              | Hourly, every 8 hours, daily |
+| Schema           | `dbtemplate.sql`                         | 11 tables, MyISAM                      | No transactions, no foreign keys |
+| Tests            | `test.rb`                                | 242 lines                              | Run against a live database with hard-coded IDs (users 1 and 47, settlement 22) |
+| Static           | `shintolin.css`, `images/`, `faq.html`   |                                        | Served as-is |
+
+Not ported: `importdb.rb` (one-off migration from the PHP version), `doc/` (generated RDoc), `index.html` (redirect stub), `.htaccess`, and the notes files `ideas`, `suggestions`, `techtree`, `data_guide` (kept as documentation).
+
+The original cannot easily be run for comparison: it needs Ruby 1.8 (`parsedate`, `Array#nitems`, 1.8 `Array#to_s`) and the old `mysql` gem.
+The port is therefore a careful read-and-translate, not a black-box diff.
+See section 8 for how correctness is checked.
+
+## 2. Target
+
+- One binary, `shintolin`, standard library `net/http` and `html/template`.
+  No web framework.
+- Subcommands: `serve`, `initdb`, `tick <ap|hunger|day>`, `admin <...>`.
+- Ticks run inside the server on a wall-clock schedule; no system cron.
+- Static data, templates, CSS and images embedded with `embed`, so deployment is one file plus one database.
+- URLs keep their current names (`/game.cgi`, `/profile.cgi?id=7`, ...) so every link and form in the HTML carries over unchanged.
+  Cleaner paths can be added as aliases afterwards.
+- Go 1.27 is installed locally; use `http.ServeMux` method-and-path patterns.
+
+### Layout
+
+```
+cmd/shintolin/main.go     flags, subcommands
+internal/data/            typed static data, embedded data.json, validation
+internal/store/           SQL: one file per table, all queries parameterised
+internal/game/            rules: actions, ticks, descriptions (no HTTP, no SQL strings)
+internal/web/             handlers, sessions, templates, static files
+internal/web/templates/   *.html
+internal/web/static/      shintolin.css, images/, faq.html
+```
+
+`game` depends on `data` and `store`; `web` depends on `game`.
+Nothing in `game` imports `net/http`, which is what makes the rules testable.
+
+## 3. Decisions to confirm
+
+Each has a recommended default; the plan below assumes the defaults.
+
+1. **Database: SQLite (recommended) or MySQL.**
+   SQLite via the pure-Go `modernc.org/sqlite` and `ZombieZen` combo keeps the "one binary" goal and removes the setup the README complains about.
+   Staying on MySQL (`github.com/go-sql-driver/mysql`) is right only if there is a live MySQL database that must stay in place.
+   The store layer hides the choice either way, and no SQL time functions are used (see 5.3), so switching later is cheap.
+2. **Existing player data.**
+   `.gitignore` excludes `*sql`, so the repository holds only the empty template.
+   If a real dump exists, add a one-time `shintolin import-mysql` step to phase 2; otherwise start from an empty world and a map built with the editor.
+3. **Existing passwords.**
+   Stored as unsalted MD5.
+   Recommended: bcrypt using MinCost for new passwords, and rehash an MD5 account on its next successful login.
+   Only relevant if decision 2 imports users.
+4. **Quirks: preserve or fix.**
+   Section 7 lists behaviour that looks accidental.
+   Default: fix crashes and security holes, preserve anything that affects game balance and record it.
+5. **Outbound links.**
+   The donate button, forum and wiki links in the templates point at 2010-era services.
+   Default: keep the markup, move the URLs into config, drop any that are empty.
+
+## 4. Mapping
+
+### 4.1 Pages
+
+| Old                            | Handler                                       | Auth                                   | Notes |
+|--------------------------------|-----------------------------------------------|----------------------------------------|-------|
+| `index.cgi`                    | `GET /`, `GET /index.cgi`                     | none                                   | Counts, login and signup forms, `msg` banner |
+| `signup.cgi`                   | `POST /signup.cgi`                            | none                                   | Validation, starting position, 9 noobcakes |
+| `game.cgi` + `game_display.rb` | `GET/POST /game.cgi`                          | player                                 | Login target, action dispatcher, main view |
+| `chat.cgi`                     | `GET/POST /chat.cgi`                          | player                                 | Last 100 chat messages |
+| `skills.cgi`                   | `GET/POST /skills.cgi`                        | player                                 | Buy and sell skills |
+| `map.cgi`                      | `GET /map.cgi`                                | player                                 | 9x9 map; occupants need `tracking` |
+| `settle.cgi`                   | `GET /settle.cgi`                             | player                                 | Form posts to `game.cgi` |
+| `profile.cgi`                  | `GET/POST /profile.cgi`                       | view: none; edit: owner                | |
+| `settlement.cgi`               | `GET/POST /settlement.cgi`                    | view: none; edit: leader; vote: member | |
+| `rankings.cgi`                 | `GET /rankings.cgi`                           | none                                   | `metric` chosen from a fixed list |
+| `world.cgi`                    | `GET /world.cgi`                              | none                                   | 11x11 overview, 10-tile blocks |
+| `edit-map.cgi`                 | `GET/POST /edit-map.cgi`                      | **admin**                              | Currently open to anyone |
+| `terrain.cgi`                  | `GET /terrain.cgi`                            | **admin**                              | Terrain id listing for the editor |
+| `markov.cgi`                   | `GET /markov.cgi`                             | player                                 | Toy; port last or drop |
+| `admin.cgi`, `mondo.cgi`       | `shintolin admin grant-ap`, `admin set-donor` | CLI                                    | Currently open URLs with hard-coded IDs |
+| `*.php` rewrite                | redirect to `/`                               |                                        | From `.htaccess` |
+
+`game.cgi` dispatches on the `action` form value, which is the lower-cased button label (`add fuel`, `chop tree`, `join settlement`, ...).
+Keep those 25 strings as the keys of a `map[string]actionFunc`.
+Targets arrive as `<id>:animal`, `<id>:user`, or `<x>,<y>:building`; parse them into a small `Target` interface implemented by `*User`, `*Animal`, `*Building`.
+
+### 4.2 Code
+
+| Ruby | Go |
+|---|---|
+| `$Data`, `db_table`, `db_row`, `db_field`, `all_where`, `row_where`, `id_to_key`                                                                                                                                                                                                    | `data` package: typed structs, lookup by key and by id |
+| `User`, `Animal`, `Building`, `Tile`, `Settlement` (lazy, self-loading)                                                                                                                                                                                                             | Plain structs loaded by `store`; reloaded explicitly after writes |
+| `mysql_row/select/insert/update/delete/where`                                                                                                                                                                                                                                       | Named `store` methods (`UserByID`, `TilesInRect`, ...); no generic builder |
+| `mysql_bounded_update`, `mysql_change_ap/inv/stat/stockpile`, `mysql_give_xp`                                                                                                                                                                                                       | `store` methods doing the clamp in one SQL statement inside the request transaction |
+| `mysql_get_messages`, `mysql_put_message`                                                                                                                                                                                                                                           | `store/messages.go` |
+| Actions: `attack`, `build`, `craft`, `search`, `move`, `say`, `give`, `take`, `drop`, `use`, `heal`, `revive`, `feed`, `sow`, `water`, `harvest`, `dig`, `fill`, `quarry`, `chop_tree`, `add_fuel`, `repair`, `settle`, `join`, `leave`, `write`, `vote`, `buy_skill`, `sell_skill` | `game/actions_*.go`, one function each, returning the outcome message |
+| Predicates and costs: `can_*?`, `ap_cost`, `ap_recovery`, `altitude_mod`, `item_stat`, `item_building_bonus`, `weight`, `skill_cost`, `has_skill?`, `same_location?`, `valid_location?`                                                                                             | `game/rules.go` |
+| `tick_*` (12)                                                                                                                                                                                                                                                                       | `game/ticks.go` |
+| `describe_*`, `insert_names`, `you_or_him`, `a_an`, `is_are`, `describe_number`, `offset_to_dir`, `dir_to_offset`, `upcase_first`                                                                                                                                                   | `game/describe.go` |
+| `season`, `month`, `minutes_to_hour`, `Time#ago`, `Float#to_t`                                                                                                                                                                                                                      | `game/clock.go`, driven by an injected clock |
+| `rand`, `random_select`, `rand_to_i`, `Math.binomial`, `random_dir`                                                                                                                                                                                                                 | `game/random.go`, driven by an injected `*rand.Rand` |
+| `get_validated_id`, `validate_user`, `encrypt`, `logout`, `ip_hit`                                                                                                                                                                                                                  | `web/auth.go`, `web/ratelimit.go` |
+| `html_*` (23)                                                                                                                                                                                                                                                                       | Templates plus view-model builders in `web/views.go` |
+
+## 5. Design notes
+
+### 5.1 Static data
+
+`data.rb` is a pure literal and loads in the system Ruby 2.6, so convert it
+mechanically rather than retyping 2,100 lines:
+
+```sh
+ruby -rjson -e 'load "data.rb"; puts JSON.pretty_generate($Data)' > internal/data/data.json
+```
+
+After that, `data.json` is the source of truth and `data.rb` is retired.
+Decode into typed structs with unknown fields disallowed, so a misspelt key fails at startup instead of being silently ignored.
+
+Fields that hold more than one shape need small custom types:
+
+| Field                                               | Shapes                                                                                                         | Go type |
+|-----------------------------------------------------|----------------------------------------------------------------------------------------------------------------|---------|
+| item `accuracy`, `effect`; terrain `ap`             | number, or `{skill: number, default: number}`                                                                  | `BySkill` |
+| terrain `image`                                     | string, or `{season: string, default: string}`                                                                 | `BySeason[string]` |
+| terrain `transition_odds`                           | integer, or `{season: int, default: int}`                                                                      | `BySeason[int]` |
+| item `Autumn`, `Winter`; terrain `Spring`..`Winter` | per-season keys on the row                                                                                     | fold into a `map[Season]T` |
+| skill `prereq`                                      | `nil` or key                                                                                                   | `string`, empty for none |
+| terrain `search`                                    | key is an item, or a literal message to show instead of a find (used by `wilderness` and `sand_beach`)         | list of `{item, message, odds}` entries |
+| item `use`                                          | a kind (`weapon`, `food`, `heal`, `revive`), or a literal message shown on use (`bark`, `raw_meat`, `ocarina`) | separate `use` and `use_msg` fields |
+
+JSON turns Ruby symbols and strings into the same thing, so the two rows above cannot be told apart after a plain dump.
+The conversion script must split them while it still has the Ruby types.
+Keys ending in `?` (`build_small?`) need JSON tags.
+
+At startup, validate every cross-reference: materials, tools, loot, search items, prerequisites, habitats, transitions, region animals, craft buildings.
+Build both key and numeric-id indexes, since the database stores ids and the data refers to keys.
+
+Treat the loaded data as read-only.
+`item_stat` currently calls `delete_if` on a hash inside `$Data`, which is harmless when every request is a fresh process and would corrupt weapon stats permanently in a long-lived server.
+Copy before filtering.
+
+### 5.2 Requests, globals and concurrency
+
+The CGI model gave each request a private process and a fresh view of the database.
+The code leans on that through globals (`$user`, `$target`, `$params`, `$ip_hits`, `$cookie`, `$header`) and read-then-write updates with no transactions.
+
+- Replace the globals with a per-request context value passed down explicitly: the viewer, the clock, the random source, and the open transaction.
+  `html_userlink` and `Settlement#link` read `$user` to pick the `ally`/`neutral` CSS class, so the viewer has to reach the view builders.
+- Run each state-changing request and each tick inside one transaction, and serialise them with a single game-wide mutex.
+  The game is turn-paced and low traffic; one writer at a time reproduces the old semantics without auditing 140 functions for races.
+  Read-only pages do not take the lock.
+- Objects cached their row on first use, and pages work around that by re-creating them (`$user = User.new(UserID)` after the action).
+  In Go, load explicitly, and reload after an action before rendering.
+- Ruby patches `NilClass` so `nil.exists?`, `nil.name`, `nil.each` and `nil.include?` all work.
+  Every such call site needs a real nil check in Go; `say` with no target and `user.settlement` for the homeless are the common ones.
+
+### 5.3 Database
+
+- Translate `dbtemplate.sql` to `schema.sql`, embedded and applied by `initdb`.
+  Add what the code already assumes: primary keys on `grid (x, y)`, `inventories (user_id, item_id)`, `stockpiles (x, y, item_id)`; a unique index on `users.name`; `ips.ip` wide enough for IPv6 (currently 14 characters).
+  The README says 12 tables; the template has 11.
+- Columns come back from the old driver as strings and the code compares them as strings (`tile['terrain'] == "8"`, `building_id != "0"`).
+  Scan into typed fields and compare numbers.
+- Pass times in from Go as UTC instead of using `NOW()`, `UTC_DATE()` and `INTERVAL`.
+  That makes the SQL portable and lets tests control time.
+  `Time#ago` subtracts an hour to correct for the old host's timezone; drop that once everything is UTC.
+- `users.ap` is `float(4,1)` and `say` costs 0.2 AP.
+  Store AP as integer tenths, or as a real rounded to one decimal on write.
+- MySQL silently clamped out-of-range values in unsigned columns.
+  Do the clamping explicitly in the store methods.
+- `messages` is never pruned.
+  Add a daily delete of non-chat messages older than a few days as a new, optional tick.
+
+### 5.4 HTML
+
+- Convert each page's heredoc into a template with a shared layout.
+  The markup stays the same so `shintolin.css` works untouched.
+- Port `html_forms`, `html_map`/`html_tile`, `html_inventory` and `html_skills_list` as builders that return view structs, with the markup in templates.
+  `html_tile` runs two or three queries per tile; port it as written first, then replace it with one bounding-box query per table for the 9x9, 19x19 and world maps.
+- Escaping is the main trap.
+  Nothing is escaped today, and game messages are stored as HTML (`<b>3 hp</b>`, `<i>"..."</i>`) with `$ACTOR`/`$TARGET` placeholders expanded at display time.
+  Rule: escape player-supplied text where it enters (say, chat, write, descriptions, mottos, settlement and user names), treat game-generated message bodies as trusted `template.HTML`, and let `html/template` escape everything else.
+  Profile and settlement image URLs must be restricted to `http`/`https`.
+- `insert_breaks` stores `<br>` in descriptions.
+  Store the raw text and convert newlines at render time; convert old rows during import.
+
+### 5.5 Sessions and limits
+
+- Today the cookie holds the user id and the MD5 of the password, and `validate_user` accepts either the password or its hash, so a leaked hash is a working credential.
+  Replace with a random session token stored server-side in a `sessions` table, in an `HttpOnly`, `SameSite=Lax` cookie.
+- Login stays a POST of `username` and `password` to `/game.cgi`.
+  Logout deletes the session (the current `logout` only redirects).
+- Mutating requests must be POST with a per-session CSRF token in the forms.
+  `html_action_form` already generates POST forms, so this is one hidden field in one template.
+  The move buttons and the profile/settlement edit forms need checking.
+- `ip_hit` allows 330 game requests per IP per day, reset by the daily tick, with donors exempt.
+  Keep it.
+  Behind a reverse proxy the address must come from `X-Forwarded-For`; make that an explicit `-trust-proxy` flag, off by default.
+- Admin pages need an `is_admin` column on `users`, set through the CLI.
+
+### 5.6 Ticks
+
+| Schedule (UTC)      | Functions |
+|---------------------|---|
+| Hourly, on the hour | `restore_ap`, `campfires`, `move_animals` |
+| 00:00, 08:00, 16:00 | `hunger` |
+| 00:00               | `change_leader`, `grow_fields`, `inactive`, `restore_search`, `restore_ip`, `spawn_animals`, `terrain_transitions`, `rot_food`, `damage_buildings` |
+
+A goroutine sleeps until the next boundary, takes the game mutex, and runs the group in the order above in one transaction.
+Record each group's last run in a `ticks` table so a restart neither repeats a tick nor silently skips one; on startup, run at most one missed occurrence per group.
+`shintolin tick <group>` runs one by hand.
+`minutes_to_hour`, shown to the player, assumes the hourly tick fires exactly on the hour.
+
+Several ticks select a whole table and issue one statement per row (`restore_search`, `terrain_transitions`, `rot_food`, `move_animals`).
+Inside a single transaction that is fast enough; do not restructure them until they are ported and tested.
+
+## 6. Phases
+
+Each phase ends with something that runs.
+
+1. **Skeleton.**
+   `go.mod`, `serve` subcommand, static files, `faq.html`, config flags (`-addr`, `-db`, `-trust-proxy`).
+   *Done when:* the CSS and images load from the Go server.
+2. **Data and schema.**
+   Generate `data.json`, typed loader with validation, `schema.sql`, `initdb`, store methods with tests.
+   Import tool if decision 2 calls for it.
+   *Done when:* data validation passes and store tests pass against a temporary database.
+3. **Accounts.**
+   Index page, signup, login, sessions, logout, rate limit.
+   *Done when:* a new player can sign up, log in and log out.
+4. **Read-only game view.**
+   `game.cgi` rendering with the `refresh` action only: location, map, inventory, player stats, messages, action forms; plus `describe.go` and `clock.go`.
+   *Done when:* a player sees the full game screen for their tile.
+5. **Actions.**
+   In dependency order, with tests for each batch:
+
+   1. `move`, `search`, `drop`, `take`, `give`
+   2. `say`, `chat`, `write`, and the chat page
+   3. `attack` (user, animal, building), `use` (heal, revive, feed), frags
+   4. `craft`, `build`, `repair`, `chop tree`, `quarry`, `add fuel`
+   5. `dig`, `sow`, `water`, `harvest`, `fill`
+   6. `settle`, `join settlement`, `leave settlement`, `vote`
+   7. skills page: buy and sell
+
+   *Done when:* every key in the action map has a handler and a test.
+6. **Ticks.**
+   All twelve, the scheduler, the `tick` subcommand.
+   *Done when:* each tick has a test with a fixed clock and seed, and the scheduler test covers a restart across a boundary.
+7. **Remaining pages.**
+   Profile, settlement, rankings, map, world, settle, map editor, terrain list, admin subcommands.
+   *Done when:* every row of table 4.1 is served.
+8. **Cutover.**
+   Play-through checklist (section 8), update `README`, delete the Ruby, CGI and cron files and `.htaccess`.
+
+Phase 5 is roughly half the work.
+Phases 6 and 7 are independent of each other and can be done in either order.
+
+## 7. Known quirks
+
+Fix (crashes, dead code, security):
+
+- `signup.cgi` checks `$cgi['password)_1']`, so the maximum password length is never enforced.
+- `settle.cgi` links back to `game.php`.
+- `User` declares a `combat_xp` field; the column is `warrior_xp`.
+- `map.cgi` and `skills.cgi` crash or act on user `false` when logged out.
+- `edit-map.cgi`, `admin.cgi`, `mondo.cgi` have no access control.
+- `hours_mins_to_daytick` is unfinished and unused; do not port.
+- Password-hash-as-credential, missing escaping, GET-reachable mutations (5.4, 5.5).
+- `mysql_get_messages`, `html_chat_box` and the stockpile and inventory amount lookups interpolate values into SQL.
+
+Preserve and document (affects balance; change only on purpose):
+
+- `tick_spawn_animals` uses integer division (`tiles / 300`), so a region with fewer than 300 habitat tiles for an animal never spawns it.
+- `attack` misses when `rand(100) > accuracy`, so accuracy 100 never misses and accuracy 0 still hits one time in a hundred.
+- Buildings take `rand_to_i(0.333)` damage per hit regardless of weapon.
+- `random_select` and the auto-eat in `tick_hunger` walk a hash whose order was arbitrary in Ruby 1.8.
+  Go map order is random per iteration; iterate in id order so results are reproducible under a fixed seed.
+- `season` and `month` derive from Unix time: a three-day season, one-day months.
+  Keep the arithmetic exactly.
+- Unknown tiles read as terrain 3 (wilderness), region 3, hp 3 without existing in `grid`; the editor inserts rows only for non-wilderness.
+- Messages are visible if posted within a minute before the player's previous action, 24 hours for persistent ones.
+
+Add to this list while porting; anything surprising in the Ruby goes here with a decision, instead of being quietly normalised.
+
+## 8. Checking correctness
+
+- **Traceability.**
+  Each Go function names the Ruby function it came from in its doc comment.
+  A script compares `grep '^def '` over the Ruby files with those comments, and the list of unported functions must be empty (or explicitly waived) before cutover.
+- **Unit tests.**
+  Port the cases in `test.rb`, but against a temporary database with fixtures created by the test, a fixed clock and a seeded random source.
+  Add table-driven tests for the pure functions first (`a_an`, `describe_number`, `offset_to_dir`, `insert_names`, `season`, `ap_cost`, `item_stat`, `random_select`), since they need no database and everything else depends on them.
+- **Handler tests.**
+  `httptest` for signup, login, an action round trip, permission checks on profile, settlement and admin pages.
+- **Play-through.**
+  A written checklist run by hand before cutover: sign up, move, search until an item is found, craft, build a hut, enter it, speak and shout with a second account, attack an animal, be knocked out and revived, found a settlement, join and vote, buy a skill, run each tick group and observe its effect.
+- **Optional.**
+  If a container with Ruby 1.8 and MySQL 5.0 can be made to run the original, capture HTML for a fixed database and seed and diff it against the Go output.
+  Worth trying for an hour, not worth a week.
+
+## 9. Housekeeping
+
+- The game is AGPL-3.0-or-later (see `README` and `LICENSE`).
+  The Go port is a derivative work under the same licence, and the index page must keep linking to the source of the running version.
+- `.gitignore` currently ignores `mysql*` and `*sql`.
+  Narrow it so `schema.sql` can be committed, and add the database file and the built binary.
+

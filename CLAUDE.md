@@ -1,0 +1,79 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Read these first
+
+- @WORKFLOW.md — binding rules for agents: priorities, the `agent` environment, checks, versioning, git workflow.
+  Follow it exactly.
+- `PORTING.md` — the plan for the Ruby-to-Go port: target package layout, page and function mapping, design decisions, phases, and the list of known quirks.
+  Read the relevant section before porting anything.
+
+## What this repository is
+
+Shintolin is a 2010 browser-based Stone Age multiplayer game, written as Ruby 1.8 CGI scripts over MySQL.
+It is being ported to a single Go binary (`github.com/playbymail/shintolin`).
+The repository currently holds both: the complete original Ruby at the root, and the first pieces of the Go port.
+
+Phase 1 of `PORTING.md` (the skeleton) is done; phase 2 (data and schema) is next.
+`cmd/shintolin` has the `serve` (the default) and `version` subcommands, and `internal/web` serves `/healthz` and the embedded static files.
+The stylesheet, `faq.html` and the images have moved from the repository root to `internal/web/static/`; they are still served at their old URLs.
+There is no database, no pages and no accounts yet, so the `invite` subcommand described in `WORKFLOW.md` does not exist.
+Check what is actually there before relying on those commands.
+
+## Commands
+
+```sh
+go vet ./...
+go test ./...
+go test ./internal/dotenv -run TestName      # a single test
+go run ./cmd/shintolin -env agent            # serve; always -env agent
+```
+
+Both checks must pass before committing any change to Go code, `go.mod` or `go.sum`, and such a commit must also bump `version.go`.
+Build outputs and scratch files go under `tmp/` (create it with `mkdir -p tmp`), never the repository root.
+
+The Ruby code cannot be run: it needs Ruby 1.8 and the old `mysql` gem.
+`test.rb` needs a live database with hard-coded row ids, so it is a source of test cases to port, not something to execute.
+The one Ruby file that still loads is `data.rb` (a pure literal), which `PORTING.md` section 5.1 converts to JSON with the system Ruby.
+
+## The Ruby original (the specification)
+
+There is no way to diff the port against a running original, so the Ruby source is the specification and the port is a read-and-translate.
+
+- `functions.rb` — nearly all game logic: the action functions, the twelve `tick_*` functions, the `describe_*` text generation, auth, and the lazy self-loading classes `User`, `Animal`, `Building`, `Tile`, `Settlement`.
+  It loads `data.rb`, `functions-mysql.rb` and `functions-html.rb`.
+- `data.rb` — one `$Data` hash literal defining every animal, building, item, region, skill and terrain.
+  `data_guide` documents its fields.
+  The database stores numeric ids; the data cross-references by key.
+- `functions-mysql.rb`, `mysql-connect.rb` — a hash-to-SQL builder over a global `$mysql` connection.
+  No transactions.
+- `functions-html.rb` — HTML built by string concatenation, with no escaping.
+- `*.cgi` — one script per URL.
+  `game.cgi` is the hub: it is the login target, and it dispatches on the `action` form value (the lower-cased button label, such as `chop tree`) to a function in `functions.rb`, then renders through `game_display.rb`.
+- `crons-ap.rb`, `crons-hunger.rb`, `crons-day.rb` — the hourly, eight-hourly and daily tick groups, scheduled by `cronjobs`.
+- `dbtemplate.sql` — the MySQL schema (11 tables).
+
+Things the Ruby leans on that do not carry over to a long-lived Go server, all detailed in `PORTING.md` section 5: per-request globals (`$user`, `$target`, `$params`), a fresh process per request, read-then-write updates without transactions, database columns compared as strings, and a patched `NilClass` that makes calls on `nil` succeed silently.
+
+`doc/` is generated RDoc for the Ruby code; do not edit it or port it.
+`ideas`, `suggestions`, `techtree` and `tropes.txt` are design notes.
+
+## The Go port
+
+Target layout (`PORTING.md` section 2): `cmd/shintolin`, then `internal/data` (typed static data), `internal/store` (all SQL), `internal/game` (rules; no HTTP, no SQL strings), `internal/web` (handlers, templates, static files).
+`game` depends on `data` and `store`; `web` depends on `game`.
+
+Conventions to keep while porting:
+
+- Each Go function names the Ruby function it came from in its doc comment; cutover depends on that traceability.
+- Surprising Ruby behaviour is recorded in `PORTING.md` section 7 with a decision.
+  Fix crashes and security holes; preserve anything that affects game balance.
+- The clock and the random source are injected, so tests run with a fixed time and seed.
+- URLs keep their `.cgi` names so existing links and forms work unchanged.
+- Sentinel errors are untyped constants of type `cerrs.Error` (see `internal/dotenv` for the pattern).
+- Go files start with the copyright and `SPDX-License-Identifier: AGPL-3.0-or-later` header used in `version.go`.
+
+Environment files are loaded by `internal/dotenv`, highest precedence first: `.env.{env}.local`, `.env.local`, `.env.{env}`, `.env`.
+The real process environment always wins, and a variable that is already set is never overwritten.
+Settings use the `SHINTOLIN_` prefix.
