@@ -15,10 +15,10 @@ Shintolin is a 2010 browser-based Stone Age multiplayer game, written as Ruby 1.
 It is being ported to a single Go binary (`github.com/playbymail/shintolin`).
 The repository currently holds both: the complete original Ruby at the root, and the first pieces of the Go port.
 
-Phases 1 (the skeleton), 2 (data and schema), 3 (accounts) and 4 (the read-only game view) of `PORTING.md` are done; phase 5 (the actions) is next.
+Phases 1 (the skeleton), 2 (data and schema), 3 (accounts) and 4 (the read-only game view) of `PORTING.md` are done; phase 5 (the actions) is under way, with batch 1 (`move`, `search`, `drop`, `take`, `give`) done.
 `cmd/shintolin` has the `serve` (the default), `initdb` and `version` subcommands.
-`internal/web` serves `/healthz`, the embedded static files, the home page (`/`, `/index.cgi`), `POST /signup.cgi`, and `/game.cgi`, which handles login and logout and shows the game screen; it performs no other action yet.
-`internal/game` has signup, the random source, the IP limit, the clock (`clock.go`), the read-only rules (`rules.go`) and the text and links (`describe.go`).
+`internal/web` serves `/healthz`, the embedded static files, the home page (`/`, `/index.cgi`), `POST /signup.cgi`, and `/game.cgi`, which handles login and logout shows the game screen, and performs the actions ported so far.
+`internal/game` has signup, the random source, the IP limit, the clock (`clock.go`), the read-only rules (`rules.go`) the text and links (`describe.go`), and the actions (`actions*.go`): `Turn.Act` looks the posted action up in the `actions` map, and an action that is not there yet does nothing.
 The rules are methods on `game.Turn`, which carries the transaction, the data, the clock, the random source and the viewer for one request.
 `internal/web/views.go` builds the view structs that `templates/game.html` lays out.
 The stylesheet, `faq.html` and the images have moved from the repository root to `internal/web/static/`; they are still served at their old URLs.

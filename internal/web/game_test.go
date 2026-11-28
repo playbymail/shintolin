@@ -6,8 +6,10 @@ package web
 import (
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/playbymail/shintolin/internal/data"
 	"github.com/playbymail/shintolin/internal/store"
@@ -191,9 +193,121 @@ func TestGameScreenKeepsSelection(t *testing.T) {
 	wantNone(t, body, `<option selected="yes" value="0:user">`)
 
 	// An action that is not ported yet shows the screen, as refresh does.
-	rec = sc.post("/game.cgi", url.Values{"action": {"search"}, "csrf": {csrf}}, sc.cookie)
+	rec = sc.post("/game.cgi", url.Values{"action": {"chop tree"}, "csrf": {csrf}}, sc.cookie)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `value="Search"`) {
 		t.Errorf("an unported action: status %d", rec.Code)
+	}
+}
+
+// act posts an action as Ug and returns the page that answers it.
+func (sc *scene) act(action string, fields ...string) string {
+	sc.t.Helper()
+	form := url.Values{"action": {action}, "csrf": {csrfOf(sc.t, sc.page())}}
+	for i := 0; i+1 < len(fields); i += 2 {
+		form.Set(fields[i], fields[i+1])
+	}
+	rec := sc.post("/game.cgi", form, sc.cookie)
+	if rec.Code != http.StatusOK {
+		sc.t.Fatalf("%s: status %d: %s", action, rec.Code, rec.Body.String())
+	}
+	return rec.Body.String()
+}
+
+func TestGameActions(t *testing.T) {
+	sc := newScene(t)
+	stick := sc.d.Items.Key("stick")
+	id := strconv.Itoa(stick.ID)
+	sc.update(func(tx *store.Tx) error {
+		sc.setTile(tx, 5, 8, "grassland", "stockpile", 10)
+		_, err := tx.ChangeInventory(sc.ug, stick.ID, 6)
+		return err
+	})
+
+	// Give: the outcome is shown, and the page shows the player as they
+	// now are.
+	sc.now = sc.now.Add(time.Minute)
+	body := sc.act("give", "item", id, "number", "2", "target", strconv.Itoa(sc.og)+":user")
+	wantAll(t, body,
+		`<b>You give two sticks to Og.</b>`,
+		`AP: <b>99/100</b>`,
+		`4 x sticks`,
+	)
+	// The gift is news to the one who received it.
+	sc.update(func(tx *store.Tx) error {
+		ms, err := tx.MessagesFor(5, 9, 0, sc.og, sc.now)
+		if err != nil {
+			return err
+		}
+		if len(ms) != 1 || ms[0].Text != "$ACTOR gave two sticks to $TARGET" || ms[0].SpeakerID != sc.ug {
+			t.Errorf("Og's messages: %+v", ms)
+		}
+		return nil
+	})
+	if got := sc.user("Ug").LastAction; !got.Equal(sc.now) {
+		t.Errorf("last action = %v, want %v", got, sc.now)
+	}
+
+	// Drop costs nothing.
+	wantAll(t, sc.act("drop", "item", id, "number", "1"), `<b>You drop a stick.</b>`, `AP: <b>99/100</b>`, `3 x sticks`)
+
+	// Move: north to the stockpile, where there is something to take.
+	body = sc.act("move", "x", "0", "y", "-1", "z", "0")
+	wantAll(t, body, `<b>You head North.</b>`, `AP: <b>98/100</b>`, `value="Take"`)
+	if u := sc.user("Ug"); u.X != 5 || u.Y != 8 {
+		t.Errorf("Ug is at (%d, %d)", u.X, u.Y)
+	}
+	wantAll(t, sc.act("give", "item", id, "number", "3", "target", "5,8:building"),
+		`<b>You give three sticks to the stockpile.</b>`)
+	wantAll(t, sc.act("take", "item", id, "number", "2"),
+		`<b>You take two sticks from the stockpile.</b>`, `AP: <b>96/100</b>`, `2 x sticks`)
+
+	// Search always costs its AP and always says something.
+	wantAll(t, sc.act("search"), `AP: <b>95/100</b>`, `<b>Searching the area, you find `)
+
+	// Refresh does nothing and does not count as an action.
+	last := sc.user("Ug").LastAction
+	sc.now = sc.now.Add(time.Minute)
+	wantNone(t, sc.act("refresh"), `<b>You `)
+	if got := sc.user("Ug").LastAction; !got.Equal(last) {
+		t.Errorf("refresh moved the last action to %v", got)
+	}
+}
+
+func TestGameActionsRefused(t *testing.T) {
+	sc := newScene(t)
+	csrf := csrfOf(t, sc.page())
+	north := url.Values{"action": {"move"}, "x": {"0"}, "y": {"-1"}, "z": {"0"}}
+
+	// Without the CSRF value nothing is done.
+	if rec := sc.post("/game.cgi", north, sc.cookie); rec.Code != http.StatusForbidden {
+		t.Errorf("no csrf: status %d", rec.Code)
+	}
+	// Nor from a link.
+	rec := sc.get("/game.cgi?action=move&x=0&y=-1&z=0&csrf="+csrf, sc.cookie)
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "You head") {
+		t.Errorf("a GET: status %d", rec.Code)
+	}
+	// A move of more than a step is a bad request, and changes nothing.
+	far := url.Values{"action": {"move"}, "x": {"3"}, "csrf": {csrf}}
+	if rec := sc.post("/game.cgi", far, sc.cookie); rec.Code != http.StatusBadRequest {
+		t.Errorf("a long move: status %d", rec.Code)
+	}
+	if u := sc.user("Ug"); u.X != 5 || u.Y != 9 || u.APTenths != 1000 {
+		t.Errorf("Ug is at (%d, %d) with %d ap", u.X, u.Y, u.APTenths)
+	}
+
+	// A player with no AP can do nothing.
+	sc.update(func(tx *store.Tx) error {
+		_, err := tx.ChangeAP(sc.ug, -1000)
+		return err
+	})
+	north.Set("csrf", csrf)
+	rec = sc.post("/game.cgi", north, sc.cookie)
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "You head") {
+		t.Errorf("no ap: status %d", rec.Code)
+	}
+	if u := sc.user("Ug"); u.Y != 9 {
+		t.Errorf("Ug moved to y %d with no ap", u.Y)
 	}
 }
 

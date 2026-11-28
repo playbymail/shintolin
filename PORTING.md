@@ -290,7 +290,7 @@ Each phase ends with something that runs.
 5. **Actions.**
    In dependency order, with tests for each batch:
 
-   1. `move`, `search`, `drop`, `take`, `give`
+   1. `move`, `search`, `drop`, `take`, `give` *(done)*
    2. `say`, `chat`, `write`, and the chat page
    3. `attack` (user, animal, building), `use` (heal, revive, feed), frags
    4. `craft`, `build`, `repair`, `chop tree`, `quarry`, `add fuel`
@@ -299,6 +299,7 @@ Each phase ends with something that runs.
    7. skills page: buy and sell
 
    *Done when:* every key in the action map has a handler and a test.
+   The action map is `actions` in `internal/game/actions.go`; `Turn.Act` applies `can_act?`, runs the action and moves `lastaction`, and the `game.cgi` handler calls it for a POST only.
 6. **Ticks.**
    All twelve, the scheduler, the `tick` subcommand.
    *Done when:* each tick has a test with a fixed clock and seed, and the scheduler test covers a restart across a boundary.
@@ -359,6 +360,19 @@ Fix (crashes, dead code, security):
   Nothing sent them; `DirToOffset` does not accept them either.
 - Tooltips cut a description at 140 bytes, which could split a character.
   The cut now falls between characters.
+- `drop`, `give` and `take` passed the amount from the form straight to `mysql_change_inv`, where a negative amount ran the transfer backwards.
+  `drop` of -5 made five of any item out of nothing, and `give` of -5 took five from the other player.
+  An amount below zero is zero.
+- The resource message of `search` matched the total odds against ranges of whole numbers, so a total such as 10.5 (seasons and worn tiles make fractions) matched none, and adding the `nil` message to the outcome crashed.
+  The bands meet now: below 11, below 21, below 31.
+- `give` with an animal as the target called `exists?` on a class that has none.
+  Nothing happens.
+- `move` threw `bad number` for an offset outside -1 to 1.
+  The request is answered 400.
+- `game.cgi` performed an action from a query string as readily as from a form.
+  Actions need a POST with the session's CSRF value.
+- `random_select` walked a hash, in whatever order Ruby 1.8 kept it.
+  The options are tried in the order of `data.json`; the odds of each are the same.
 
 Preserve and document (affects balance; change only on purpose):
 
@@ -408,6 +422,13 @@ Preserve and document (affects balance; change only on purpose):
 - In the wilderness at the origin the way home has no name: `Civilisation is somewhere to the .`
 - A message with no target has its `$TARGET` replaced by `0`.
 - Lists that the Ruby built by walking a hash (inventory, craft and build menus, materials, animals on a tile) are in id order.
+- `give` costs its AP and leaves its message when the giver has none of the item: `You give  to Og.`
+  What would take the receiver past `Max_Items` of an item is lost.
+- `drop` of nothing reads `You drop .`, and costs nothing whatever is dropped.
+- `search` costs its AP before anything else is looked at, inside a building too.
+- A player whose `z` is not 0 on a tile whose building is gone may walk straight off it.
+- Going in or out of a building costs 1 AP, whatever the terrain.
+- A move with no offset at all is a move onto the player's own tile at full cost: `You head .`
 
 Add to this list while porting; anything surprising in the Ruby goes here with a decision, instead of being quietly normalised.
 

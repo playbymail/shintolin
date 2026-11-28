@@ -6,6 +6,9 @@ package web
 import (
 	"errors"
 	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
 
 	"github.com/playbymail/shintolin/internal/cerrs"
 	"github.com/playbymail/shintolin/internal/game"
@@ -25,14 +28,16 @@ const actionLogOut = "log out"
 // every action posts to it, and it shows the game screen.
 //
 // Ruby: game.cgi and get_validated_id. The screen is built by
-// buildGamePage. The actions are not ported yet: the only ones are log out
-// and refresh, and any other shows the screen as refresh does. Differences:
+// buildGamePage, and the actions are performed by game.Turn.Act; an action
+// that is not ported yet shows the screen as refresh does. Differences:
 //
 //   - A login is accepted only from a POST. The Ruby took the name and the
 //     password from the query string as readily.
 //   - After a login the browser is redirected here, so reloading the page
 //     does not post the password again.
 //   - Any other POST must carry the session's CSRF value.
+//   - An action is performed only for a POST. The Ruby performed one from
+//     a link as readily.
 func (s *server) game(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		if !parseForm(w, r) {
@@ -89,18 +94,23 @@ func (s *server) game(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 
-		// The actions go here: those of input_action in game.cgi, run
-		// only if can_act? allows, each returning the outcome to show.
+		turn := &game.Turn{
+			Tx: tx, Data: s.cfg.Data, Now: now, Rand: s.cfg.Rand,
+			Viewer: user, IPHits: hits,
+		}
 		outcome := ""
+		if r.Method == http.MethodPost {
+			outcome, err = turn.Act(user, r.PostForm.Get("action"), actionInput(r.PostForm))
+			if err != nil {
+				return err
+			}
+		}
 
 		// Read the player again: the screen shows them as they are now.
 		if user, err = tx.UserByID(user.ID); err != nil {
 			return err
 		}
-		turn := &game.Turn{
-			Tx: tx, Data: s.cfg.Data, Now: now, Rand: s.cfg.Rand,
-			Viewer: user, IPHits: hits,
-		}
+		turn.Viewer = user
 		page, err = buildGamePage(turn, user, session.CSRF, outcome, r.PostForm)
 		page.Links = s.cfg.Links
 		return err
@@ -111,6 +121,8 @@ func (s *server) game(w http.ResponseWriter, r *http.Request) {
 		s.loginFailed(w, r)
 	case errors.Is(err, errBadCSRF):
 		http.Error(w, "Forbidden", http.StatusForbidden)
+	case errors.Is(err, game.ErrBadMove):
+		http.Error(w, "Bad Request", http.StatusBadRequest)
 	case err != nil:
 		s.fail(w, r, err)
 	case loggedOut:
@@ -118,6 +130,28 @@ func (s *server) game(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/index.cgi", http.StatusSeeOther)
 	default:
 		s.render(w, r, "game.html", page)
+	}
+}
+
+// actionInput reads what a form sent with its action. Numbers are read as
+// Ruby's to_i read them, nearly: what is not a number is 0.
+//
+// Ruby: the reads of $params in input_action.
+func actionInput(form url.Values) game.Input {
+	num := func(name string) int {
+		n, _ := strconv.Atoi(strings.TrimSpace(form.Get(name)))
+		return n
+	}
+	return game.Input{
+		Item:     num("item"),
+		Number:   num("number"),
+		Building: num("building"),
+		X:        num("x"),
+		Y:        num("y"),
+		Z:        num("z"),
+		Text:     form.Get("text"),
+		Option:   form.Get("option"),
+		Target:   game.ParseTarget(form.Get("target")),
 	}
 }
 

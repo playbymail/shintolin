@@ -4,6 +4,7 @@
 package game
 
 import (
+	"math"
 	"math/rand/v2"
 	"sync"
 )
@@ -36,4 +37,48 @@ func (r *Rand) IntN(n int) int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.rng.IntN(n)
+}
+
+// Float64 returns a random number from 0 up to but not including 1.
+//
+// Ruby: rand with no argument.
+func (r *Rand) Float64() float64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.rng.Float64()
+}
+
+// ToInt rounds x to a whole number at random, so that the average is x:
+// 1.4 becomes 1 six times in ten and 2 the other four.
+//
+// Ruby: rand_to_i.
+func (r *Rand) ToInt(x float64) int {
+	floor := math.Floor(x)
+	if r.Float64() < x-floor {
+		return int(floor) + 1
+	}
+	return int(floor)
+}
+
+// Select picks one of the options at random and returns its index. Each
+// chance is out of denom, so the chances may add up to less than denom and
+// then the result may be no option at all: ok is false. With a denom of 0
+// the chances are out of their own total.
+//
+// Ruby: random_select. That walked a hash, whose order in Ruby 1.8 was
+// arbitrary; here the options are tried in the order given.
+func (r *Rand) Select(chances []float64, denom float64) (index int, ok bool) {
+	if denom == 0 {
+		for _, c := range chances {
+			denom += c
+		}
+	}
+	rnd := r.Float64() * denom
+	for i, c := range chances {
+		if c > rnd {
+			return i, true
+		}
+		rnd -= c
+	}
+	return 0, false
 }

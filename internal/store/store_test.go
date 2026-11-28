@@ -1042,3 +1042,22 @@ func TestSetPosition(t *testing.T) {
 		return nil
 	})
 }
+
+func TestSetLastAction(t *testing.T) {
+	s := newStore(t)
+	update(t, s, func(tx *Tx) error {
+		id := addUser(t, tx, "Ug")
+		later := now.Add(90 * time.Minute)
+		if err := tx.SetLastAction(id, later); err != nil {
+			return err
+		}
+		u, err := tx.UserByID(id)
+		if err != nil {
+			return err
+		}
+		if !u.LastAction.Equal(later) {
+			t.Errorf("last action = %v, want %v", u.LastAction, later)
+		}
+		return nil
+	})
+}

@@ -398,3 +398,11 @@ func (tx *Tx) SetPosition(userID, x, y, z int) error {
 	}
 	return nil
 }
+
+// SetLastAction records when a user last did something. The messages a
+// user sees are those posted since shortly before then.
+//
+// Ruby: mysql_update('users', id, {'lastaction'=>:Now}) in game.cgi.
+func (tx *Tx) SetLastAction(userID int, now time.Time) error {
+	return tx.exec("UPDATE users SET lastaction = ? WHERE id = ?", unix(now), userID)
+}

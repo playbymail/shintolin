@@ -1,0 +1,152 @@
+// Copyright (c) 2026 Michael D Henderson.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package game
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/playbymail/shintolin/internal/cerrs"
+	"github.com/playbymail/shintolin/internal/data"
+	"github.com/playbymail/shintolin/internal/store"
+)
+
+// ErrBadMove is returned for a move of more than one step. No button sends
+// one, so it is a forged or broken request.
+const ErrBadMove = cerrs.Error("move: offset out of range")
+
+// The kinds of thing an action can be aimed at.
+const (
+	TargetUser     = "user"
+	TargetAnimal   = "animal"
+	TargetBuilding = "building"
+)
+
+// Target is what an action is aimed at: a player or an animal by id, or
+// the building on a tile. The zero Target is no target.
+type Target struct {
+	Kind string
+	ID   int // of a user or an animal
+	X, Y int // of a building
+}
+
+// ParseTarget reads the value of a target field: "7:user", "12:animal" or
+// "5,9:building". Anything else is no target. Numbers are read as Ruby's
+// to_i read them: what is not a number is 0.
+//
+// Ruby: the parsing of $params['target'] in game.cgi.
+func ParseTarget(s string) Target {
+	id, kind, _ := strings.Cut(s, ":")
+	switch kind {
+	case TargetUser, TargetAnimal:
+		n, _ := strconv.Atoi(id)
+		return Target{Kind: kind, ID: n}
+	case TargetBuilding:
+		xs, ys, _ := strings.Cut(id, ",")
+		x, _ := strconv.Atoi(xs)
+		y, _ := strconv.Atoi(ys)
+		return Target{Kind: kind, X: x, Y: y}
+	}
+	return Target{}
+}
+
+// Input is what a form sent with an action. Each action reads the fields
+// it needs.
+//
+// Ruby: $params and $target.
+type Input struct {
+	Item     int // an item id
+	Number   int
+	Building int // a building id
+	X, Y, Z  int // the offset of a move
+	Text     string
+	Option   string
+	Target   Target
+}
+
+// actionFunc performs one action for a player and returns the outcome to
+// show them, as HTML. The empty outcome means nothing happened.
+type actionFunc func(t *Turn, u *store.User, in Input) (string, error)
+
+// actions maps the action a form sends, which is the label of its button
+// in lower case, to the function that performs it.
+//
+// Ruby: input_action in game.cgi. "log out" is handled by the web package,
+// which owns the session.
+var actions = map[string]actionFunc{
+	"drop": func(t *Turn, u *store.User, in Input) (string, error) {
+		return t.Drop(u, t.Data.Items.ID(in.Item), in.Number)
+	},
+	"give": func(t *Turn, u *store.User, in Input) (string, error) {
+		return t.Give(u, in.Target, in.Number, t.Data.Items.ID(in.Item))
+	},
+	"move": func(t *Turn, u *store.User, in Input) (string, error) {
+		return t.Move(u, in.X, in.Y, in.Z)
+	},
+	"refresh": func(*Turn, *store.User, Input) (string, error) { return "", nil },
+	"search":  func(t *Turn, u *store.User, _ Input) (string, error) { return t.Search(u) },
+	"take": func(t *Turn, u *store.User, in Input) (string, error) {
+		return t.Take(u, in.Number, t.Data.Items.ID(in.Item))
+	},
+}
+
+// Act performs the action a player asked for and returns the outcome to
+// show them, as HTML. A player who cannot act, and an action that does not
+// exist, get the empty outcome. When there is an outcome, the time of the
+// player's last action moves to now.
+//
+// Ruby: the can_act? test, the call to input_action and the update of
+// lastaction in game.cgi.
+func (t *Turn) Act(u *store.User, action string, in Input) (string, error) {
+	do, ok := actions[action]
+	if !ok || !t.CanAct(u) {
+		return "", nil
+	}
+	outcome, err := do(t, u, in)
+	if err != nil || outcome == "" {
+		return "", err
+	}
+	return outcome, t.Tx.SetLastAction(u.ID, t.Now)
+}
+
+// spendAP takes AP from a player. A cost may be a fraction: a dirt track
+// costs half an AP.
+//
+// Ruby: mysql_change_ap with a negative change.
+func (t *Turn) spendAP(userID int, ap float64) error {
+	_, err := t.Tx.ChangeAP(userID, -int(ap*10+0.5))
+	return err
+}
+
+// Weight returns the weight of everything a player carries.
+//
+// Ruby: weight.
+func (t *Turn) Weight(userID int) (int, error) {
+	inv, err := t.Tx.Inventory(userID)
+	if err != nil {
+		return 0, err
+	}
+	weight := 0
+	for _, held := range inv {
+		if item := t.Data.Items.ID(held.ItemID); item != nil {
+			weight += held.Amount * item.Weight
+		}
+	}
+	return weight, nil
+}
+
+// storesItems reports whether a building holds a stockpile.
+//
+// Ruby: Building#item_storage?.
+func storesItems(b *data.Building) bool {
+	if b == nil {
+		return false
+	}
+	for _, act := range b.Actions {
+		if act == ActTake {
+			return true
+		}
+	}
+	return false
+}
