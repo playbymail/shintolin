@@ -38,6 +38,9 @@ A setting is taken from the first of these that has it:
 
 A file never overrides a variable that is already set in the process environment.
 
+`-db :memory:` keeps the database in memory: a new, empty world that is gone when the command ends.
+It is for trying things out and for tests. `serve` runs on it like any other database, one request at a time.
+
 ## Running from a directory the user cannot enter
 
 The environment files are looked for in the working directory, and nowhere else.

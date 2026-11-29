@@ -160,7 +160,7 @@ func parseServeFlags(args []string, stderr io.Writer) (serveConfig, error) {
 // dbFlag defines the -db flag, which serve, initdb, tick and admin share.
 func dbFlag(fs *flag.FlagSet, db *string) {
 	fs.StringVar(db, "db", cmp.Or(os.Getenv("SHINTOLIN_DATABASE"), "shintolin.db"),
-		"database file (default from $SHINTOLIN_DATABASE)")
+		"database file, or "+store.Memory+" for one that is gone when the command ends (default from $SHINTOLIN_DATABASE)")
 }
 
 // initDB creates the database file if it does not exist, and any table or

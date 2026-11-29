@@ -6,6 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - @WORKFLOW.md — binding rules for agents: priorities, the `agent` environment, checks, versioning, git workflow.
   Follow it exactly.
+- @TOOLING.md — when to build a tool instead of running shell commands, and how a tool should behave.
 - `PORTING.md` — the plan for the Ruby-to-Go port: target package layout, page and function mapping, design decisions, phases, and the list of known quirks.
   Read the relevant section before porting anything.
 
@@ -98,7 +99,7 @@ Conventions to keep while porting:
 - Every POST from a logged-in browser must carry the session's `csrf` field; add it to each new form.
   `http.CrossOriginProtection` wraps the mux as well, so nothing may change state on a GET; the `csrf` field goes at the end of phase 8 (`PORTING.md` section 6).
 - Pages are `html/template` files under `internal/web/templates/`, with the Ruby markup kept so `shintolin.css` applies unchanged.
-- Store tests use a database file under `t.TempDir()`; AP is in tenths (`ap_tenths`), and times are Unix seconds in UTC passed in from Go.
+- Store tests use a database file under `t.TempDir()`; `store.Open(store.Memory)` (`-db :memory:` on the command line) is a database in memory, with one connection, for tests and scripts that need no file; AP is in tenths (`ap_tenths`), and times are Unix seconds in UTC passed in from Go.
 - Go files start with the copyright and `SPDX-License-Identifier: AGPL-3.0-or-later` header used in `version.go`.
 
 Environment files are loaded by `internal/dotenv`, highest precedence first: `.env.{env}.local`, `.env.local`, `.env.{env}`, `.env`.

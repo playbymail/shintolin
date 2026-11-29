@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -266,6 +267,88 @@ func TestUnmapped(t *testing.T) {
 		}
 		if want := Unmapped(7, -3); got != want || got.Exists || got.Terrain != 3 || got.RegionID != 3 || got.HP != 3 {
 			t.Errorf("Tile = %+v, Unmapped = %+v", got, want)
+		}
+		return nil
+	})
+}
+
+func TestOpenMemory(t *testing.T) {
+	s, err := Open(Memory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.InitSchema(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	// What one transaction writes the next reads: there is one database,
+	// not one for each connection.
+	update(t, s, func(tx *Tx) error {
+		addUser(t, tx, "Ug")
+		return nil
+	})
+	for range 3 {
+		err := s.View(t.Context(), func(tx *Tx) error {
+			_, err := tx.UserByName("Ug")
+			return err
+		})
+		if err != nil {
+			t.Fatalf("View: %v", err)
+		}
+	}
+	// Readers and writers from many goroutines take their turn.
+	var wg sync.WaitGroup
+	for i := range 20 {
+		wg.Go(func() {
+			err := s.Update(t.Context(), func(tx *Tx) error {
+				_, err := tx.ChangeAP(1, -1)
+				return err
+			})
+			if err == nil && i%2 == 0 {
+				err = s.View(t.Context(), func(tx *Tx) error {
+					_, err := tx.UserByID(1)
+					return err
+				})
+			}
+			if err != nil {
+				t.Errorf("goroutine %d: %v", i, err)
+			}
+		})
+	}
+	wg.Wait()
+	update(t, s, func(tx *Tx) error {
+		u, err := tx.UserByID(1)
+		if err == nil && u.APTenths != 1000-20 {
+			t.Errorf("ap = %d tenths, want 980", u.APTenths)
+		}
+		return err
+	})
+	// A rolled-back transaction leaves nothing behind.
+	failed := errors.New("no")
+	if err := s.Update(t.Context(), func(tx *Tx) error { addUser(t, tx, "Og"); return failed }); !errors.Is(err, failed) {
+		t.Fatalf("Update = %v", err)
+	}
+	update(t, s, func(tx *Tx) error {
+		if _, err := tx.UserByName("Og"); !errors.Is(err, ErrNotFound) {
+			t.Errorf("Og is there after a rollback: %v", err)
+		}
+		return nil
+	})
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Each store in memory is its own world.
+	other, err := Open(Memory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	if err := other.InitSchema(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	update(t, other, func(tx *Tx) error {
+		if _, err := tx.UserByName("Ug"); !errors.Is(err, ErrNotFound) {
+			t.Errorf("a new store in memory has Ug: %v", err)
 		}
 		return nil
 	})

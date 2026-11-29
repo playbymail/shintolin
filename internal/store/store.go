@@ -51,10 +51,27 @@ type Store struct {
 	writer sync.Mutex
 }
 
+// Memory is the path of a database that is kept in memory and is gone when
+// the store is closed.
+const Memory = ":memory:"
+
 // Open opens the database file at path, creating it if it does not exist.
 // A new file is empty; call InitSchema to create the tables.
+//
+// The path Memory opens a new, empty database in memory, for tests and for
+// scripts that need a world to throw away. SQLite gives every connection to
+// ":memory:" a database of its own, so such a store has one connection:
+// its transactions, readers included, run one at a time, and a transaction
+// must not start another on the same store or it will wait for itself.
 func Open(path string) (*Store, error) {
-	pool, err := sqlitex.NewPool(path, sqlitex.PoolOptions{
+	size, uri := 0, path // 0 is the pool's default size
+	if path == Memory {
+		// The pool refuses the bare name, which it cannot share between
+		// connections; with one connection there is nothing to share.
+		size, uri = 1, "file::memory:"
+	}
+	pool, err := sqlitex.NewPool(uri, sqlitex.PoolOptions{
+		PoolSize: size,
 		PrepareConn: func(conn *sqlite.Conn) error {
 			return sqlitex.ExecuteTransient(conn, "PRAGMA foreign_keys = ON", nil)
 		},
