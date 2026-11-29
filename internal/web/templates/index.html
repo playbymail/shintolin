@@ -53,6 +53,7 @@
 <b>Sign in:</b><hr/>
 {{if eq .Msg "bad_pw"}}	<b>Incorrect username or password</b>
 {{else if eq .Msg "account_made"}}	<b>Player {{.Username}} created! You may now log in:</b>
+{{else if eq .Msg "too_many_tries"}}	<b>Too many failed sign-ins; try again in a few minutes</b>
 {{end}}
 <form method='POST' action='game.cgi'>
 Username: <br>

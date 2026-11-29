@@ -374,7 +374,9 @@ Fix (crashes, dead code, security):
 - `logout` only redirected; the cookie, and so the login, lived on.
   It now deletes the session.
 - Nothing limits how often a password may be guessed, in the Ruby or in the port: `ip_hit` counts only requests that are already logged in.
-  **Open.** A limit on failed logins per address would be new behaviour; decide before cutover.
+  Since 0.22.0 the port limits failed logins per address (`loginLimiter` in `internal/web/ratelimit.go`): ten in a row, then one more every 90 seconds.
+  An address that is out of tries is refused before its password is checked (`msg=too_many_tries`), and a successful login forgets its failures.
+  The counts are kept in memory, so a restart forgives every address.
 - User names could hold anything, including control characters and surrounding spaces.
   Signup now trims spaces and refuses a name with characters that cannot be printed (`msg=bad_name`), and refuses an e-mail address over 100 bytes (`msg=bad_email`).
   Name length is counted in characters, where Ruby 1.8 counted bytes.

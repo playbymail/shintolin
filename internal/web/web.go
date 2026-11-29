@@ -71,9 +71,10 @@ type Config struct {
 
 // server is the state the handlers share.
 type server struct {
-	cfg  Config
-	tmpl *template.Template
-	news template.HTML
+	cfg    Config
+	tmpl   *template.Template
+	news   template.HTML
+	logins *loginLimiter
 }
 
 // NewHandler returns the handler for the whole site.
@@ -110,7 +111,7 @@ func NewHandler(cfg Config) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &server{cfg: cfg, tmpl: tmpl, news: template.HTML(news)}
+	s := &server{cfg: cfg, tmpl: tmpl, news: template.HTML(news), logins: newLoginLimiter()}
 
 	files, err := fs.Sub(static, "static")
 	if err != nil {

@@ -183,9 +183,18 @@ func (s *server) loginFailed(w http.ResponseWriter, r *http.Request) {
 
 // login checks a posted name and password and starts a session.
 //
+// An address that has failed too often is refused before the password is
+// looked at, so it learns nothing about the password until it may try again
+// (loginLimiter).
+//
 // Ruby: the first branch of get_validated_id.
 func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	name, password := r.PostForm.Get("username"), r.PostForm.Get("password")
+	ip := clientIP(r, s.cfg.TrustProxy)
+	if !s.logins.allow(ip, s.cfg.Now()) {
+		http.Redirect(w, r, "/index.cgi?msg="+msgTooManyTries, http.StatusSeeOther)
+		return
+	}
 
 	var user *store.User
 	err := s.cfg.Store.View(r.Context(), func(tx *store.Tx) (err error) {
@@ -205,9 +214,11 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	ok, rehash := checkPassword(stored, password)
 	if !ok || user == nil {
+		s.logins.fail(ip, s.cfg.Now())
 		s.loginFailed(w, r)
 		return
 	}
+	s.logins.succeed(ip)
 
 	var newHash string
 	if rehash {

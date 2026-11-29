@@ -37,6 +37,8 @@ const (
 	msgMismatch    = "pw_not_match"
 	msgBadName     = "bad_name"  // new: the Ruby took any characters
 	msgBadEmail    = "bad_email" // new: the Ruby took any length
+	// new: the Ruby did not limit failed logins
+	msgTooManyTries = "too_many_tries"
 )
 
 const errPasswordMismatch = cerrs.Error("passwords do not match")

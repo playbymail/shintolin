@@ -7,6 +7,7 @@ import (
 	"crypto/md5"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -245,13 +246,14 @@ func TestIndex(t *testing.T) {
 func TestIndexMessages(t *testing.T) {
 	s := newSite(t, Config{})
 	for msg, want := range map[string]string{
-		"bad_pw":       "<b>Incorrect username or password</b>",
-		"too_long":     "<b>Username or password too long</b>",
-		"too_short":    "<b>Username or password too short</b>",
-		"name_taken":   "<b>Username is already taken</b>",
-		"pw_not_match": "<b>Passwords do not match</b>",
-		"bad_name":     "<b>Username contains characters that cannot be used</b>",
-		"bad_email":    "<b>E-mail address too long</b>",
+		"bad_pw":         "<b>Incorrect username or password</b>",
+		"too_long":       "<b>Username or password too long</b>",
+		"too_short":      "<b>Username or password too short</b>",
+		"name_taken":     "<b>Username is already taken</b>",
+		"pw_not_match":   "<b>Passwords do not match</b>",
+		"bad_name":       "<b>Username contains characters that cannot be used</b>",
+		"bad_email":      "<b>E-mail address too long</b>",
+		"too_many_tries": "<b>Too many failed sign-ins; try again in a few minutes</b>",
 	} {
 		body := s.get("/index.cgi?msg="+msg, nil).Body.String()
 		if !strings.Contains(body, want) {
@@ -791,5 +793,68 @@ func TestNameOK(t *testing.T) {
 		if got := NameOK(name); got != want {
 			t.Errorf("NameOK(%q) = %v, want %v", name, got, want)
 		}
+	}
+}
+
+func TestLoginLimit(t *testing.T) {
+	s := newSite(t, Config{})
+	s.signUp("Ug", "secret")
+	login := func(password, addr string) *httptest.ResponseRecorder {
+		t.Helper()
+		return s.do(request{method: http.MethodPost, path: "/game.cgi", remoteAddr: addr,
+			form: url.Values{"username": {"Ug"}, "password": {password}}})
+	}
+	const guesser, player = "198.51.100.7:4000", "203.0.113.9:5000"
+
+	for i := range loginBurst {
+		if rec := login("wrong", guesser); rec.Header().Get("Location") != "/index.cgi?msg=bad_pw" {
+			t.Fatalf("failure %d: redirect to %q, want bad_pw", i+1, rec.Header().Get("Location"))
+		}
+	}
+	// Spent: even the right password is refused, and says nothing of it.
+	rec := login("secret", guesser)
+	wantRedirect(t, rec, "/index.cgi?msg=too_many_tries")
+	if sessionCookieOf(rec) != nil {
+		t.Fatal("a refused login set a cookie")
+	}
+	wantRedirect(t, login("wrong", guesser), "/index.cgi?msg=too_many_tries")
+
+	// Another address is not held up.
+	if sessionCookieOf(login("secret", player)) == nil {
+		t.Fatal("another address could not log in")
+	}
+
+	// One try comes back after loginRefill, and is spent by one failure.
+	s.now = s.now.Add(loginRefill - time.Second)
+	wantRedirect(t, login("wrong", guesser), "/index.cgi?msg=too_many_tries")
+	s.now = s.now.Add(time.Second)
+	wantRedirect(t, login("wrong", guesser), "/index.cgi?msg=bad_pw")
+	wantRedirect(t, login("wrong", guesser), "/index.cgi?msg=too_many_tries")
+
+	// A success forgets the failures.
+	s.now = s.now.Add(loginRefill)
+	if sessionCookieOf(login("secret", guesser)) == nil {
+		t.Fatal("the right password after the wait did not log in")
+	}
+	for i := range loginBurst {
+		if rec := login("wrong", guesser); rec.Header().Get("Location") != "/index.cgi?msg=bad_pw" {
+			t.Fatalf("failure %d after a success: redirect to %q, want bad_pw", i+1, rec.Header().Get("Location"))
+		}
+	}
+}
+
+func TestLoginLimiterSweep(t *testing.T) {
+	l := newLoginLimiter()
+	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	l.fail("192.0.2.1", now)
+	later := now.Add(loginBurst * loginRefill)
+	for i := range loginSweepAt {
+		l.fail(fmt.Sprintf("10.0.%d.%d", i/256, i%256), later)
+	}
+	if _, ok := l.buckets["192.0.2.1"]; ok {
+		t.Error("an address that had earned back every try was kept")
+	}
+	if len(l.buckets) != loginSweepAt {
+		t.Errorf("%d addresses held, want %d", len(l.buckets), loginSweepAt)
 	}
 }
