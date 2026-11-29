@@ -880,10 +880,19 @@ func (p *player) hunt(ctx context.Context, raw []byte, res *playResult) error {
 				return fmt.Errorf("the %s: %w", kind.Key, err)
 			}
 			if prey.X != u.X || prey.Y != u.Y {
-				if u, err = step(t, u, sign(prey.X-u.X), sign(prey.Y-u.Y)); err != nil {
+				// By the way a walk would take: round the hill or the
+				// lake that lies between. The animal stays where it is
+				// until it is hit.
+				path, err := route(t, u, prey.X, prey.Y)
+				if err != nil {
 					return err
 				}
-				res.Times++
+				for _, d := range path {
+					if u, err = step(t, u, d[0], d[1]); err != nil {
+						return err
+					}
+					res.Times++
+				}
 				continue
 			}
 			if err := res.outcome(t.Act(u, "attack", in)); err != nil {

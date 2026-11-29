@@ -13,7 +13,7 @@
 {"do":"admin","task":"grant-ap","players":["Ug","Og"]}
 
 # 2. Move, and search until something is found.
-{"do":"walk","as":"Ug","x":7,"y":-6}
+{"do":"walk","as":"Ug","x":-9,"y":-20}
 {"do":"look","as":"Ug","expect":"rock"}
 {"do":"act","as":"Ug","action":"search","until":"you find a"}
 
@@ -28,9 +28,9 @@
 
 # 5. Build three huts, which a settlement needs, and go into one.
 {"do":"admin","task":"grant-ap","players":["Ug"]}
-{"do":"walk","as":"Ug","x":-10,"y":2}
+{"do":"walk","as":"Ug","x":-29,"y":-1}
 {"do":"forage","as":"Ug","until_has":{"stick":20,"staff":5},"drop":["bark","chestnut"],"times":900}
-{"do":"walk","as":"Ug","x":-10,"y":2}
+{"do":"walk","as":"Ug","x":-29,"y":-1}
 {"do":"act","as":"Ug","action":"build","building":"hut","expect":"hut"}
 {"do":"act","as":"Ug","action":"move","z":1,"expect":"You head inside."}
 {"do":"act","as":"Ug","action":"write","text":"Ug <was> here","expect":"You write"}
@@ -39,19 +39,20 @@
 {"do":"look","as":"Ug","expect":"There is a hut here."}
 
 {"do":"forage","as":"Ug","until_has":{"stick":20,"staff":5},"drop":["bark","chestnut"],"times":900}
-{"do":"walk","as":"Ug","x":-9,"y":2}
+{"do":"walk","as":"Ug","x":-28,"y":-1}
 {"do":"act","as":"Ug","action":"build","building":"hut","expect":"hut"}
 {"do":"admin","task":"grant-ap","players":["Ug"]}
 {"do":"forage","as":"Ug","until_has":{"stick":20,"staff":5},"drop":["bark","chestnut"],"times":900}
-{"do":"walk","as":"Ug","x":-10,"y":3}
+{"do":"walk","as":"Ug","x":-28,"y":0}
 {"do":"act","as":"Ug","action":"build","building":"hut","expect":"hut"}
 
 # 6. Chop a tree, light a campfire and feed it.
-{"do":"walk","as":"Ug","x":-9,"y":4}
+{"do":"walk","as":"Ug","x":-27,"y":-1}
 {"do":"act","as":"Ug","action":"chop tree","times":40,"until":"taking the heavy log"}
 {"do":"admin","task":"grant-ap","players":["Ug"]}
+{"do":"walk","as":"Ug","x":-25,"y":-1}
 {"do":"forage","as":"Ug","until_has":{"stick":12,"staff":1},"drop":["bark","chestnut"]}
-{"do":"walk","as":"Ug","x":-9,"y":4}
+{"do":"walk","as":"Ug","x":-27,"y":-1}
 {"do":"act","as":"Ug","action":"build","building":"campfire","expect":"roaring fire"}
 {"do":"act","as":"Ug","action":"add fuel","expect":"You throw a stick on the fire."}
 {"do":"act","as":"Ug","action":"craft","item":"digging_stick","expect":"digging stick"}
@@ -60,13 +61,13 @@
 # and the form there founds it. A tile with a building will not do.
 {"do":"skill","as":"Ug","buy":"settling","expect":"settling"}
 {"do":"act","as":"Ug","action":"settle","text":"Dunmoor","expect":"You cannot build a totem pole here."}
-{"do":"walk","as":"Ug","x":-9,"y":3}
+{"do":"walk","as":"Ug","x":-27,"y":0}
 {"do":"act","as":"Ug","action":"build","building":"totem","expect":"settle.cgi"}
 {"do":"act","as":"Ug","action":"settle","text":"Dunmoor","expect":"You have established the settlement of Dunmoor."}
 {"do":"look","as":"Ug","expect":"Dunmoor, population 0."}
 
 # 8. A second player: speech, shouting from the next tile, and giving.
-{"do":"walk","as":"Og","x":-9,"y":3}
+{"do":"walk","as":"Og","x":-27,"y":0}
 {"do":"act","as":"Ug","action":"say","text":"Hello <b>Og</b>","expect":"You say"}
 {"do":"look","as":"Og","expect":"Ug said \"Hello <b>Og</b>\""}
 {"do":"act","as":"Og","action":"say","text":"psst","option":"whisper","target":{"user":"Ug"},"expect":"You whisper"}
@@ -113,12 +114,12 @@
 # 12. Knock a player out and bring them round.
 {"do":"admin","task":"grant-ap","players":["Og"]}
 {"do":"act","as":"Og","action":"drop","item":"raw_meat","number":8,"expect":"You drop eight hunks of raw meat."}
-{"do":"walk","as":"Og","x":8,"y":8}
+{"do":"walk","as":"Og","x":-22,"y":-9}
 {"do":"forage","as":"Og","until_has":{"thyme":6},"drop":["onion","wheat"],"times":900}
-{"do":"walk","as":"Og","x":-10,"y":0}
+{"do":"walk","as":"Og","x":-23,"y":-1}
 {"do":"forage","as":"Og","until_has":{"bark":2},"drop":["stick","staff","chestnut"]}
 {"do":"act","as":"Og","action":"craft","item":"poultice","expect":"herbal poultice"}
-{"do":"walk","as":"Og","x":-9,"y":3}
+{"do":"walk","as":"Og","x":-27,"y":0}
 {"do":"admin","task":"grant-ap","players":["Og"]}
 {"do":"act","as":"Og","action":"attack","item":"hand_axe","target":{"user":"Ug"},"times":900,"until":"knock"}
 {"do":"look","as":"Ug","expect":"knocking them out! One of their frags were transferred to you."}

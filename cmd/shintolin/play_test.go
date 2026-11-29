@@ -8,6 +8,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/playbymail/shintolin/internal/data"
 	"github.com/playbymail/shintolin/internal/store"
 )
 
@@ -294,10 +296,17 @@ func TestPlainText(t *testing.T) {
 // whatever the dice and the season.
 func TestPlaythrough(t *testing.T) {
 	scripts := []string{"../../scripts/dev-map.jsonl", "../../scripts/playthrough.jsonl"}
+	// The seeds are ones that start Ug and Og on ground they can leave. A
+	// new player may begin anywhere in the starting square, and on this
+	// map about one tile in twenty of it is deep lake, which nobody
+	// without the swimming skill can cross: seeds 3, 9 and 26 do that.
+	//
+	// The hunt takes Og from the Westwood round the lake to the deer of
+	// the Feral Hills, past hills too steep to climb.
 	for _, tc := range []struct{ seed, now string }{
 		{"1", "2026-06-01T12:00:00Z"}, // Winter
 		{"2", "2026-06-04T00:00:00Z"}, // Spring
-		{"3", "2026-06-07T05:00:00Z"}, // Summer
+		{"5", "2026-06-07T05:00:00Z"}, // Summer
 		{"4", "2026-06-10T23:00:00Z"}, // Autumn
 		{"60", "2026-06-01T12:00:00Z"},
 	} {
@@ -326,14 +335,14 @@ func TestPlaythrough(t *testing.T) {
 					animals++
 				}
 			}
-			if ug.HP != 10 || ug.X != -9 || ug.Y != 3 || !slices.Contains(ug.Skills, "construction") || !slices.Contains(ug.Skills, "settling") {
+			if ug.HP != 10 || ug.X != -27 || ug.Y != 0 || !slices.Contains(ug.Skills, "construction") || !slices.Contains(ug.Skills, "settling") {
 				t.Errorf("Ug = %+v", ug)
 			}
 			if og.Inventory["pelt"] != 1 || og.XP["warrior"] == 0 || og.XP["herbal"] == 0 || og.Inventory["poultice"] != 0 {
 				t.Errorf("Og = %+v", og)
 			}
 			// Zed chose Dunmoor, and so began within two tiles of it.
-			if zed == nil || max(zed.X+9, -9-zed.X) > 2 || max(zed.Y-3, 3-zed.Y) > 2 {
+			if zed == nil || max(zed.X+27, -27-zed.X) > 2 || max(zed.Y, -zed.Y) > 2 {
 				t.Errorf("Zed = %+v", zed)
 			}
 			if animals != 1 {
@@ -352,7 +361,7 @@ func TestDevMap(t *testing.T) {
 	}
 	if rs, out, err := playScript(t, "", "-db", db, "-seed", "1", "../../scripts/dev-map.jsonl", days); err != nil {
 		t.Fatalf("play: %v\n%s", err, out)
-	} else if len(rs) < 30 {
+	} else if len(rs) < 1000 {
 		t.Fatalf("%d results", len(rs))
 	}
 	st, err := store.Open(db)
@@ -360,40 +369,62 @@ func TestDevMap(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
+	d, err := data.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
 	err = st.View(t.Context(), func(tx *store.Tx) error {
-		// New players start somewhere in -20..19 each way: all mapped.
+		// New players start somewhere in -20..19 each way: all of it
+		// mapped but two tiles on the edge, which are wilderness.
+		missing := 0
 		regions := map[int]bool{}
-		for _, at := range [][2]int{{-20, -20}, {19, -20}, {-20, 19}, {19, 19}, {0, 0}, {0, 30}, {-40, -40}, {40, 40}} {
-			tile, err := tx.Tile(at[0], at[1])
-			if err != nil {
-				return err
+		for x := -20; x < 20; x++ {
+			for y := -20; y < 20; y++ {
+				tile, err := tx.Tile(x, y)
+				if err != nil {
+					return err
+				}
+				if !tile.Exists {
+					missing++
+					continue
+				}
+				regions[tile.RegionID] = true
 			}
-			if !tile.Exists {
-				t.Errorf("no tile at %v", at)
-			}
-			regions[tile.RegionID] = true
+		}
+		if missing != 2 {
+			t.Errorf("%d tiles of the starting square are not mapped, want 2", missing)
 		}
 		if len(regions) != 5 {
-			t.Errorf("regions at the corners and the middle = %v, want 5", regions)
+			t.Errorf("regions of the starting square = %v, want 5", regions)
 		}
-		if tile, err := tx.Tile(41, 0); err != nil || tile.Exists {
-			t.Errorf("a tile beyond the edge: %+v, %v", tile, err)
+		// The corners of the map, and one step past them.
+		for _, c := range []struct {
+			x, y   int
+			exists bool
+		}{{-30, -76, true}, {37, -76, true}, {5, 30, true}, {49, -43, true}, {-31, -76, false}, {50, -43, false}, {5, 31, false}} {
+			if tile, err := tx.Tile(c.x, c.y); err != nil || tile.Exists != c.exists {
+				t.Errorf("tile %d,%d: %+v, %v", c.x, c.y, tile, err)
+			}
 		}
-		// A few days' ticks put animals in every one of the regions.
+		// A few days' ticks put animals in every region that can have
+		// them. Gods Glade and the Northern Crags have none in the data,
+		// and the Westwood, at 204 tiles, is short of the 300 tiles of
+		// habitat that the first animal of a kind needs.
 		animals, err := tx.AllAnimals()
 		if err != nil {
 			return err
 		}
-		homes := map[int]bool{}
+		homes := map[string]bool{}
 		for _, a := range animals {
 			tile, err := tx.Tile(a.X, a.Y)
 			if err != nil {
 				return err
 			}
-			homes[tile.RegionID] = true
+			homes[d.Regions.ID(tile.RegionID).Key] = true
 		}
-		if len(homes) != 5 {
-			t.Errorf("animals in regions %v, want all 5 (%d animals)", homes, len(animals))
+		want := []string{"Ferals", "Hermit_Lake", "Latis_Plains"}
+		if got := slices.Sorted(maps.Keys(homes)); !slices.Equal(got, want) {
+			t.Errorf("animals in %v, want %v (%d animals)", got, want, len(animals))
 		}
 		return nil
 	})

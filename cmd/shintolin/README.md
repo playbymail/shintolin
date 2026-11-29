@@ -70,7 +70,7 @@ With no script named, the commands are read from the standard input.
 | `look`   | `as` | Reports the player and what they can see. Changes nothing. |
 | `walk`   | `as`, `x`, `y` | Walks to a tile a step at a time, by the way that costs the least AP: round a cliff, through a ford. |
 | `forage` | `as`, `until_has` (item keys and amounts); optional `drop` (item keys), `times` | Searches until the player carries what is asked for, going on to the nearest tile of the same terrain when one is searched out. Drops anything in `drop`, and any more of an item than was asked for. |
-| `hunt`   | `as`, `animal` (its key); optional `item` (the weapon; fists if left out), `times` | Walks to the nearest animal of the kind and attacks it until it is dead, following it when it flees. |
+| `hunt`   | `as`, `animal` (its key); optional `item` (the weapon; fists if left out), `times` | Walks to the nearest animal of the kind, by the way `walk` would take, and attacks it until it is dead, following it when it flees. |
 | `skill`  | `as`, and `buy` or `sell` (a skill's key) | The skills page. |
 | `vote`   | `as`, `candidate` (a player's name) | Supports a resident for leader. |
 | `settlement` | `as`, `name`, `set`, `value` | Changes one thing about a settlement, as its leader: `allow_new_users` (`"1"` or `"0"`), `description`, `image`, `motto`, `name`, `title` or `website`. |
@@ -110,9 +110,15 @@ Each command is one transaction, as each request is.
 
 `scripts/` holds two scripts for `play`.
 
-- `dev-map.jsonl` paints a map for development and testing: 81 by 81 tiles around the origin, in five regions, each with enough habitat for its animals.
-  It covers the square new players start in.
+- `dev-map.jsonl` paints the map for development and testing: 4410 tiles in six regions, from -30 to 49 east and -76 to 30 south.
+  It covers the square new players start in, all but two tiles.
   Run it once on a new database; running it again puts back any tile whose terrain has changed.
+
+  Do not edit it: `tools/mapimport` writes it from the map of another port of the game (see Sources in the `README.md` at the root).
+  `go run ./tools/mapimport -o scripts/dev-map.jsonl` writes it again, and a test fails when the two disagree.
+
+  About one tile in twenty of the starting square is deep lake.
+  A new player who starts there cannot move, since only a swimmer may enter deep water.
 
   ```sh
   shintolin -env agent play scripts/dev-map.jsonl
