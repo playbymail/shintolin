@@ -50,6 +50,11 @@ func Load(env string) error {
 // 3rd       .env.{{env}}         No           Never     Shared environment-specific variables
 // Lowest    .env                 No           Never     Shared for all environments
 //
+// A file that does not exist is skipped, and so is every file when the
+// directory may not be searched: a command run from a directory that is
+// closed to its user loads nothing, and takes its settings from the process
+// environment and its flags. A file that exists and cannot be read is an error.
+//
 // Load never overwrites a variable that is already set, even if it is empty.
 // The real process environment always wins over every file, and the first file
 // in the list below that defines a key wins over the later ones.
@@ -73,6 +78,14 @@ func (l *Loader) Load(env string) error {
 		// verify path exists and is a regular file
 		sb, err := fs.Stat(l.fsys, path)
 		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		// Stat needs no permission on the file, only on the directory.
+		// Refused, it means the directory cannot be searched, as when root
+		// runs the command as another user from /root; then no file in it
+		// is ours to load, the same as if there were none. A file that is
+		// there and cannot be read is still an error, from ReadFile below.
+		if errors.Is(err, fs.ErrPermission) {
 			continue
 		}
 		if err != nil {

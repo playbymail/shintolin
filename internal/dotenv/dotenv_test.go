@@ -137,3 +137,50 @@ func TestLoadWorkingDirectory(t *testing.T) {
 		t.Fatalf("value = %q, want working-directory", got)
 	}
 }
+
+// TestLoadClosedDirectory is root running a command as another user from a
+// directory that user may not search, such as /root.
+func TestLoadClosedDirectory(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root may search any directory")
+	}
+	dir := t.TempDir()
+	t.Chdir(dir)
+	t.Setenv("DOTENV_TEST_CLOSED", "")
+	if err := os.Unsetenv("DOTENV_TEST_CLOSED"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(".env", []byte("DOTENV_TEST_CLOSED=hidden\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	if _, err := os.Stat(".env"); !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("Stat in a closed directory = %v, want a permission error", err)
+	}
+
+	if err := dotenv.Load("agent"); err != nil {
+		t.Fatalf("Load in a closed directory: %v", err)
+	}
+	if got, ok := os.LookupEnv("DOTENV_TEST_CLOSED"); ok {
+		t.Fatalf("DOTENV_TEST_CLOSED = %q from a directory that is closed", got)
+	}
+}
+
+// A file that is there and may not be read is a mistake worth reporting.
+func TestLoadUnreadableFile(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root may read any file")
+	}
+	t.Chdir(t.TempDir())
+	const path = ".env.agent"
+	if err := os.WriteFile(path, []byte("DOTENV_TEST_UNREADABLE=x\n"), 0); err != nil {
+		t.Fatal(err)
+	}
+	err := dotenv.Load("agent")
+	if !errors.Is(err, fs.ErrPermission) || !strings.Contains(err.Error(), path) {
+		t.Fatalf("Load = %v, want a permission error naming %s", err, path)
+	}
+}
