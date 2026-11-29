@@ -83,12 +83,13 @@ func TestSettle(t *testing.T) {
 		if want := "You have established the settlement of Dun &lt;Mór&gt;. May it grow and prosper."; got != want {
 			t.Errorf("settle: %q, want %q", got, want)
 		}
-		// One log, no AP and no XP; the totem pole stands at its full hp.
+		// A log and the 30 AP of building a totem pole, which pays no XP;
+		// the totem pole stands at its full hp.
 		ug = w.reload(ug.ID)
 		if tile := w.at(5, 9); tile.BuildingID != totem || tile.BuildingHP != w.Data.Buildings.Key("totem").MaxHP {
 			t.Errorf("the tile after settling: %+v", tile)
 		}
-		if w.has(ug, "log") != 1 || ug.APTenths != 1000 || ug.CraftXP != 0 {
+		if w.has(ug, "log") != 1 || ug.APTenths != 1000-300 || ug.CraftXP != 0 {
 			t.Errorf("after settling: logs %d, ap %d, xp %d", w.has(ug, "log"), ug.APTenths, ug.CraftXP)
 		}
 		made, err := w.Tx.SettlementByName("Dun <Mór>")

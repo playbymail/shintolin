@@ -26,7 +26,7 @@ func TestSettleJoinAndLeave(t *testing.T) {
 	body := sc.act("settle", "text", "Dun <Moor>")
 	wantAll(t, body,
 		`<b>You have established the settlement of Dun &lt;Moor&gt;. May it grow and prosper.</b>`,
-		`AP: <b>100/100</b>`,
+		`AP: <b>70/100</b>`, // a totem pole's build_ap of 30
 		`>Dun &lt;Moor&gt;</a>, `,
 		`established the settlement of Dun &lt;Moor&gt;`,
 		`totem pole here`,

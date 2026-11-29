@@ -476,6 +476,9 @@ Fix (crashes, dead code, security):
   With no hp it `is already knocked out` to anyone who attacked it, so a settlement could not be destroyed until somebody repaired its totem pole.
   Decided after cutover as an accident: a new totem pole has the hp a build gives (`build_hp`, else `max_hp`, which is 30).
   The later CoffeeScript port did the same, setting the totem pole's hp when the settlement is founded.
+- `settle` took one log and nothing else: no AP and no XP, though the data gives a totem pole a `build_ap` of 30.
+  Decided after cutover as the same accident: `settle` charges the `build_ap` and pays the `build_xp` (which is 0) as `build` would, and like any build it may leave a player with less AP than that below zero.
+  The CoffeeScript port charges the 30 AP too.
 
 Preserve and document (affects balance; change only on purpose):
 
@@ -579,7 +582,6 @@ Preserve and document (affects balance; change only on purpose):
 - `harvest` of a field with no crop costs its AP, yields `0 measures of wheat` and clears the field. It pays no XP.
   `You need an sickle or an axe`.
 - `dig`, `fill`, `sow`, `water` and `harvest` look at the tile and not the floor.
-- `settle` takes one log and nothing else: no AP and no XP, though the data gives a totem pole a `build_ap` of 30.
 - The founder of a settlement is not made a resident of it, and it has no leader until the day's tick finds one.
 - `join` and `leave` cost nothing. Neither touches the player's vote, and a leader who leaves is leader until the day's tick.
 - `leave` works anywhere, though the button is shown only at the totem pole of the player's own settlement.

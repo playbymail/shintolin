@@ -58,13 +58,15 @@ func (t *Turn) settlementOf(userID int) (*store.Settlement, error) {
 // Settle has a player found a settlement on their tile: a totem pole goes
 // up, for one log, and the settlement is named. The outcome is HTML.
 //
-// Ruby: settle. Quirks kept: it costs the log but no AP and pays no XP,
-// whatever the data says a totem pole costs; and the founder does not
-// become a resident. New: the name is trimmed and cut to the length of the
-// text box, and a name that is empty or cannot be shown is refused, where
-// the Ruby took anything; and the totem pole starts with the hp a build
-// gives it. The Ruby set no hp, so it had what the tile had, which was
-// none, and could not be attacked until it was repaired.
+// Ruby: settle. Quirk kept: the founder does not become a resident. New:
+// the name is trimmed and cut to the length of the text box, and a name
+// that is empty or cannot be shown is refused, where the Ruby took
+// anything; and the totem pole costs what a build of it would, and starts
+// with the hp a build gives it. The Ruby took the log but no AP and paid
+// no XP, whatever the data said, and set no hp, so the totem pole had what
+// the tile had, which was none, and could not be attacked until it was
+// repaired. As for any build, a player with less AP than the cost is left
+// below zero.
 func (t *Turn) Settle(u *store.User, name string) (string, error) {
 	tile, err := t.Tx.Tile(u.X, u.Y)
 	if err != nil {
@@ -87,6 +89,12 @@ func (t *Turn) Settle(u *store.User, name string) (string, error) {
 	}
 
 	if _, err := t.Tx.ChangeInventory(u.ID, t.Data.Items.Key("log").ID, -1); err != nil {
+		return "", err
+	}
+	if _, err := t.Tx.GiveXP(u.ID, xpKind(totem.BuildXPType), totem.BuildXP); err != nil {
+		return "", err
+	}
+	if err := t.spendAP(u.ID, float64(totem.BuildAP)); err != nil {
 		return "", err
 	}
 	tile.BuildingID, tile.BuildingHP = totem.ID, totem.MaxHP
