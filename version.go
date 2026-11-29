@@ -10,8 +10,8 @@ import (
 var (
 	version = semver.Version{
 		Major: 0,
-		Minor: 23,
-		Patch: 5,
+		Minor: 24,
+		Patch: 0,
 	}
 )
 

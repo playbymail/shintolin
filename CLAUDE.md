@@ -17,7 +17,8 @@ It has been ported to a single Go binary (`github.com/playbymail/shintolin`).
 The Ruby was removed at cutover; the tag `ruby-original` is the last commit that has it (`git show ruby-original:functions.rb`).
 
 Every phase of `PORTING.md` is done; phase 5 (the actions) was done in batches 1 (`move`, `search`, `drop`, `take`, `give`), 2 (`say`, `chat`, `write`, the chat page), 3 (`attack`, `use`, frags), 4 (`craft`, `build`, `repair`, `chop tree`, `quarry`, `add fuel`), 5 (`dig`, `sow`, `water`, `harvest`, `fill`), 6 (`settle`, `join settlement`, `leave settlement`, `vote`), and 7 (the skills page, in `internal/game/skills.go` and `internal/web/skills.go`).
-`cmd/shintolin` has the `serve` (the default), `initdb`, `tick`, `admin`, `play` and `version` subcommands.
+`cmd/shintolin` has the `serve` (the default), `initdb`, `tick`, `admin`, `backup`, `play` and `version` subcommands.
+The game is deployed to `https://shintolin.pbbgaming.com` with `deploy/deploy.sh`; `DEPLOY.md` describes the server.
 `play` (`cmd/shintolin/play.go`) runs a script of JSON commands straight against `game.Turn`, with no web server, and prints a JSON result for each; `cmd/shintolin/README.md` documents the commands.
 Use it, not a server and `curl`, to try a rule out or to play through a change.
 `scripts/dev-map.jsonl` is the map for development and testing, which `tools/mapimport` writes from the map of another port and from `tools/mapimport/additions.tsv`, the tiles of our own (do not edit the script by hand), and `scripts/playthrough.jsonl` the play-through of `PLAYTHROUGH.md`; `TestPlaythrough` in `cmd/shintolin/play_test.go` runs both, so a change to a rule that breaks the play-through fails `go test ./...`.

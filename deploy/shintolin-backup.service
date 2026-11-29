@@ -1,0 +1,15 @@
+# One backup of the database; started daily by shintolin-backup.timer.
+
+[Unit]
+Description=Back up the Shintolin database
+
+[Service]
+Type=oneshot
+User=shintolin
+Group=shintolin
+ExecStart=/opt/shintolin/backup.sh
+StateDirectory=shintolin
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true

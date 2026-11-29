@@ -1,0 +1,11 @@
+# Backs up the database once a day, at a time that misses the hourly ticks.
+
+[Unit]
+Description=Daily backup of the Shintolin database
+
+[Timer]
+OnCalendar=*-*-* 04:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

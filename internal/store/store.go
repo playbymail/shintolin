@@ -160,6 +160,24 @@ func dropColumn(conn *sqlite.Conn, table, column string) error {
 	return sqlitex.Execute(conn, "ALTER TABLE "+table+" DROP COLUMN "+column, nil)
 }
 
+// Backup writes a copy of the database to a new file at path, with SQLite's
+// VACUUM INTO. The copy is one consistent snapshot, taken without stopping
+// the server: it does not wait for writers, and they do not wait for it.
+// Copying the database file instead can catch it between the main file and
+// its write-ahead log. path must not exist, or must be an empty file, and
+// its directory must exist.
+func (s *Store) Backup(ctx context.Context, path string) error {
+	conn, err := s.pool.Take(ctx)
+	if err != nil {
+		return err
+	}
+	defer s.pool.Put(conn)
+	if err := sqlitex.Execute(conn, "VACUUM INTO ?", &sqlitex.ExecOptions{Args: []any{path}}); err != nil {
+		return fmt.Errorf("back up to %s: %w", path, err)
+	}
+	return nil
+}
+
 // Tx is an open transaction. Its methods are the queries. A Tx is valid
 // only inside the function it was passed to, and must not be used from
 // another goroutine.

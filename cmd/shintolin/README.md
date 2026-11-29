@@ -12,6 +12,7 @@ shintolin -env <environment> [command] [flags]
 | `initdb`  | Creates the database tables. Safe to repeat. |
 | `tick`    | Runs one group of ticks now: `ap`, `hunger` or `day`. |
 | `admin`   | Grants AP, and marks players as donors or administrators. |
+| `backup`  | Copies the database to a new file, safely while the server runs: `backup <file>`. |
 | `play`    | Runs a script of game commands with no web server, and prints JSON. See below. |
 | `version` | Prints the version. |
 
@@ -32,7 +33,7 @@ A setting is taken from the first of these that has it:
 
 | Setting                 | Flag           | Default        | Used by |
 |-------------------------|----------------|----------------|---------|
-| `SHINTOLIN_DATABASE`    | `-db`          | `shintolin.db` | `serve`, `initdb`, `tick`, `admin`, `play` |
+| `SHINTOLIN_DATABASE`    | `-db`          | `shintolin.db` | `serve`, `initdb`, `tick`, `admin`, `backup`, `play` |
 | `SHINTOLIN_HOST`        | `-addr`        | `localhost`    | `serve` |
 | `SHINTOLIN_PORT`        | `-addr`        | `8080`         | `serve` |
 | `SHINTOLIN_TRUST_PROXY` | `-trust-proxy` | off            | `serve` |

@@ -9,6 +9,7 @@ The Ruby original was the specification of the port. It no longer runs, and was 
 - `PORTING.md`: the plan of the port, its decisions, and the original's quirks and what became of them.
 - `PLAYTHROUGH.md`: the scripted play-through that checks the port end to end.
 - `WORKFLOW.md`: how to build, test and commit.
+- `DEPLOY.md`: the production server, and how to deploy to it.
 - `README`: the original's copyright notice.
 
 ```sh

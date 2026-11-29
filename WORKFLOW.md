@@ -52,16 +52,23 @@ Stop any server you start, so the port is free for the next run.
 The agent database is disposable.
 Delete it to start from an empty schema.
 A new database has no accounts.
-Make an administrator by printing an invitation link and accepting it:
+Make an administrator by signing up through the home page (or with `play`'s `signup` command) and then marking the player:
 
 ```sh
-go run ./cmd/shintolin -env agent invite -email agent-admin@example.com -admin
+go run ./cmd/shintolin -env agent admin set-admin <player name>
 ```
 
-Use `example.com` addresses for accounts you create; nothing is mailed unless you pass `-send` or tick the box on the form.
-
-Email in the agent environment goes to a Mailgun sandbox, which delivers only to the address in `SHINTOLIN_MAILGUN_SANDBOX_TO_ADDR`.
+Use `example.com` addresses for accounts you create.
+The game sends no email.
+If it ever does, email in the agent environment must go to a Mailgun sandbox, which delivers only to the address in `SHINTOLIN_MAILGUN_SANDBOX_TO_ADDR`.
 Never send to any other address.
+
+## Production
+
+The game runs at `https://shintolin.pbbgaming.com`, on a DigitalOcean droplet reached with `ssh shintolin.pbbgaming.com` (as root).
+`DEPLOY.md` says how it is laid out and how to deploy; `deploy/deploy.sh` does the deploying.
+Agents are authorized to deploy with it, and to use `ssh` and `scp` on that host.
+Deploy only committed work whose checks pass; the script refuses a dirty tree and runs the checks itself.
 
 ## Verification
 

@@ -7,6 +7,7 @@
 //	shintolin -env <environment> initdb [-db path]
 //	shintolin -env <environment> tick [-db path] <ap|hunger|day>
 //	shintolin -env <environment> admin [-db path] <task> [player ...]
+//	shintolin -env <environment> backup [-db path] <file>
 //	shintolin -env <environment> play [-db path] [-seed n] [-now time] [script ...]
 //	shintolin version
 package main
@@ -44,6 +45,9 @@ const (
 	// ErrNoPlayers is returned by an admin task that was given nobody to
 	// act on.
 	ErrNoPlayers = cerrs.Error("no players named")
+	// ErrNoBackupFile is returned by backup when it is not given exactly
+	// one file to write.
+	ErrNoBackupFile = cerrs.Error("no backup file named")
 )
 
 // stdin is where play reads a script from when it is given no file. A test
@@ -75,6 +79,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintln(stderr, "  initdb     create the database tables")
 		fmt.Fprintln(stderr, "  tick       run one group of ticks now: ap, hunger or day")
 		fmt.Fprintln(stderr, "  admin      grant AP, and mark players as donors or administrators")
+		fmt.Fprintln(stderr, "  backup     copy the database to a new file, safely while the server runs")
 		fmt.Fprintln(stderr, "  play       run a script of game commands, printing JSON")
 		fmt.Fprintln(stderr, "  version    print the version")
 		fmt.Fprintln(stderr, "\nflags:")
@@ -117,6 +122,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			return fmt.Errorf("-env %q: %w", *env, err)
 		}
 		return admin(ctx, rest, stdout, stderr)
+	case "backup":
+		if err := dotenv.Load(*env); err != nil {
+			return fmt.Errorf("-env %q: %w", *env, err)
+		}
+		return backup(ctx, rest, stdout, stderr)
 	case "play":
 		if err := dotenv.Load(*env); err != nil {
 			return fmt.Errorf("-env %q: %w", *env, err)
@@ -370,6 +380,47 @@ func admin(ctx context.Context, args []string, stdout, stderr io.Writer) (err er
 		}
 	}
 	return nil
+}
+
+// backup writes a consistent copy of the database to a new file. It is safe
+// to run while the server is using the database. It refuses a database that
+// does not exist, which opening it would otherwise create empty, and a file
+// that is already there.
+func backup(ctx context.Context, args []string, stdout, stderr io.Writer) (err error) {
+	var db string
+	fs := flag.NewFlagSet("shintolin backup", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() {
+		fmt.Fprintln(stderr, "usage: shintolin -env <environment> backup [flags] <file>")
+		fs.PrintDefaults()
+	}
+	dbFlag(fs, &db)
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		return fmt.Errorf("backup: want one file to write: %w", ErrNoBackupFile)
+	}
+	dest := fs.Arg(0)
+	if db != store.Memory {
+		if _, err := os.Stat(db); err != nil {
+			return fmt.Errorf("backup: database: %w", err)
+		}
+	}
+	if _, err := os.Lstat(dest); err == nil {
+		return fmt.Errorf("backup %s: %w", dest, os.ErrExist)
+	}
+
+	st, err := store.Open(db)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, st.Close()) }()
+	if err := st.Backup(ctx, dest); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(stdout, "backed up %s to %s\n", db, dest)
+	return err
 }
 
 // serve runs the web server and the ticks until ctx is cancelled, then

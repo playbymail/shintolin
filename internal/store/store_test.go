@@ -87,6 +87,41 @@ func TestInitSchema(t *testing.T) {
 	}
 }
 
+func TestBackup(t *testing.T) {
+	s := newStore(t)
+	update(t, s, func(tx *Tx) error {
+		addUser(t, tx, "Ug")
+		return nil
+	})
+
+	path := filepath.Join(t.TempDir(), "backup.db")
+	if err := s.Backup(t.Context(), path); err != nil {
+		t.Fatalf("Backup: %v", err)
+	}
+
+	// The copy is a database of its own, with the rows of the original.
+	b, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	err = b.View(t.Context(), func(tx *Tx) error {
+		_, err := tx.UserByName("Ug")
+		return err
+	})
+	if err != nil {
+		t.Errorf("UserByName in the backup: %v", err)
+	}
+
+	// A second backup to the same file is refused, and leaves it whole.
+	if err := s.Backup(t.Context(), path); err == nil {
+		t.Error("Backup over an existing backup succeeded")
+	}
+	if err := s.Backup(t.Context(), filepath.Join(t.TempDir(), "missing", "b.db")); err == nil {
+		t.Error("Backup into a directory that does not exist succeeded")
+	}
+}
+
 func TestUpdateRollsBack(t *testing.T) {
 	s := newStore(t)
 	boom := errors.New("boom")
