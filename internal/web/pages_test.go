@@ -761,3 +761,43 @@ func TestPHPRedirect(t *testing.T) {
 		t.Errorf("GET /healthz: status %d", rec.Code)
 	}
 }
+
+func TestCrossOriginProtection(t *testing.T) {
+	sc := newScene(t)
+	csrf := csrfOf(t, sc.page())
+	say := func(header http.Header) int {
+		t.Helper()
+		form := url.Values{"action": {"say"}, "text": {"ug"}, "csrf": {csrf}}
+		return sc.do(request{method: http.MethodPost, path: "/game.cgi", form: form, cookie: sc.cookie, header: header}).Code
+	}
+	for name, tc := range map[string]struct {
+		header http.Header
+		want   int
+	}{
+		"no headers":         {nil, http.StatusOK},
+		"same origin":        {http.Header{"Sec-Fetch-Site": {"same-origin"}}, http.StatusOK},
+		"typed or bookmark":  {http.Header{"Sec-Fetch-Site": {"none"}}, http.StatusOK},
+		"cross site":         {http.Header{"Sec-Fetch-Site": {"cross-site"}}, http.StatusForbidden},
+		"same site":          {http.Header{"Sec-Fetch-Site": {"same-site"}}, http.StatusForbidden},
+		"origin matches":     {http.Header{"Origin": {"http://example.com"}}, http.StatusOK},
+		"origin differs":     {http.Header{"Origin": {"https://evil.example"}}, http.StatusForbidden},
+		"fetch site decides": {http.Header{"Sec-Fetch-Site": {"cross-site"}, "Origin": {"http://example.com"}}, http.StatusForbidden},
+	} {
+		if got := say(tc.header); got != tc.want {
+			t.Errorf("%s: status %d, want %d", name, got, tc.want)
+		}
+	}
+	// A valid session and token do not get a cross-site POST through, on
+	// any page, logged in or not.
+	cross := http.Header{"Sec-Fetch-Site": {"cross-site"}}
+	for _, path := range []string{"/signup.cgi", "/chat.cgi", "/skills.cgi", "/profile.cgi", "/settlement.cgi", "/edit-map.cgi"} {
+		rec := sc.do(request{method: http.MethodPost, path: path, form: url.Values{"csrf": {csrf}}, cookie: sc.cookie, header: cross})
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("cross-site POST %s: status %d, want 403", path, rec.Code)
+		}
+	}
+	// Reading is never refused.
+	if rec := sc.do(request{method: http.MethodGet, path: "/rankings.cgi", header: cross}); rec.Code != http.StatusOK {
+		t.Errorf("cross-site GET /rankings.cgi: status %d", rec.Code)
+	}
+}

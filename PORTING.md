@@ -257,6 +257,10 @@ As built in phase 7:
   `asAdmin` in `internal/web/pages.go` answers 403 to a player who is not one, and sends a browser with no session to the login page.
 - The pages of phase 7 use three wrappers in `internal/web/pages.go`: `asVisitor` (anyone may read; a POST needs a session and its CSRF value), `asPlayer` and `asAdmin`.
   Reading a page does not move `lastaction`; only `game.cgi` does.
+- Since 0.15.0 the whole mux is wrapped in `http.CrossOriginProtection` (`NewHandler` in `internal/web/web.go`).
+  It answers 403 to a POST whose `Sec-Fetch-Site` header is not `same-origin` or `none`, or, without that header, whose `Origin` does not match `Host`.
+  A request with neither header is let through, since no browser of the last several years sends one; GET, HEAD and OPTIONS always are.
+  The per-session token is still checked as well, and is removed at the end of phase 8.
 
 As built in phase 3:
 
@@ -342,6 +346,9 @@ Each phase ends with something that runs.
    `/isaac.html` and `notfound.html` of `.htaccess` are not carried over.
 8. **Cutover.**
    Play-through checklist (section 8), update `README`, delete the Ruby, CGI and cron files and `.htaccess`.
+   Last of all, take the CSRF token out of the front end: the hidden `csrf` field of every form, the view fields that feed it, the check in `authenticate` (`errBadCSRF`), the `csrf` column of `sessions`, the tests that send it, and the rule in `CLAUDE.md`.
+   `http.CrossOriginProtection` has guarded every POST since 0.15.0 (section 5.5), so the token is a second check of the same thing.
+   Before removing it, confirm that no GET changes state and that the proxy in front of the server passes `Host`, `Origin` and `Sec-Fetch-Site` through unchanged.
 
 Phase 5 is roughly half the work.
 Phases 6 and 7 are independent of each other and can be done in either order.

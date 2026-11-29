@@ -94,6 +94,7 @@ Conventions to keep while porting:
 - Game tests that need a database use `inWorld` in `internal/game/describe_test.go`; game screen tests use `newScene` in `internal/web/game_test.go`, and the tests of the other pages add `fetch`, `send` and `found` to it in `internal/web/pages_test.go`.
 - Handler tests build a site with `newSite` in `internal/web/accounts_test.go`: a temporary database, a clock the test moves, and a seeded random source.
 - Every POST from a logged-in browser must carry the session's `csrf` field; add it to each new form.
+  `http.CrossOriginProtection` wraps the mux as well, so nothing may change state on a GET; the `csrf` field goes at the end of phase 8 (`PORTING.md` section 6).
 - Pages are `html/template` files under `internal/web/templates/`, with the Ruby markup kept so `shintolin.css` applies unchanged.
 - Store tests use a database file under `t.TempDir()`; AP is in tenths (`ap_tenths`), and times are Unix seconds in UTC passed in from Go.
 - Go files start with the copyright and `SPDX-License-Identifier: AGPL-3.0-or-later` header used in `version.go`.

@@ -147,7 +147,12 @@ func NewHandler(cfg Config) (http.Handler, error) {
 	mux.HandleFunc("POST /edit-map.cgi", s.editMap)
 	mux.HandleFunc("GET /terrain.cgi", s.terrains)
 	mux.HandleFunc("GET /markov.cgi", s.markov)
-	return redirectPHP(mux), nil
+	// Refuse a POST that a page of another site made the browser send.
+	// This is the check that guards against cross-site request forgery;
+	// the csrf field in the forms is older, and goes at cutover (PORTING.md
+	// section 5.5). It relies on GET changing nothing, which the method
+	// patterns above keep true: every action, logout included, is a POST.
+	return http.NewCrossOriginProtection().Handler(redirectPHP(mux)), nil
 }
 
 // healthz reports that the server is up.
