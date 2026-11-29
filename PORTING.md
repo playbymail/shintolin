@@ -2,6 +2,8 @@
 
 A plan for replacing the Ruby 1.8 CGI scripts with one Go binary that serves the game, runs the periodic ticks, and owns the database.
 
+The port is done. The Ruby was deleted at cutover (phase 8, version 0.22.1); the files this plan names are at the tag `ruby-original`, and `git show ruby-original:<file>` prints one.
+
 ## 1. Where we start
 
 | Piece            | Files                                    | Size                                   | Notes |
@@ -133,7 +135,7 @@ ruby internal/data/convert.rb > internal/data/data.json
 
 That has been done.
 `data.json` is the source of truth and `data.rb` is retired; edit the JSON, do not regenerate it.
-`convert.rb` stays until cutover as the record of how the JSON was derived, and its header lists every rewrite it made.
+`convert.rb` was kept until cutover as the record of how the JSON was derived, and its header lists every rewrite it made; it is at the tag `ruby-original`.
 Decode into typed structs with unknown fields disallowed, so a misspelt key fails at startup instead of being silently ignored.
 
 Fields that hold more than one shape need small custom types:
@@ -573,7 +575,7 @@ Preserve and document (affects balance; change only on purpose):
 - `settle` takes one log and nothing else: no AP and no XP, though the data gives a totem pole a `build_ap` of 30.
 - `settle` sets the tile's building and not its hp, so a new totem pole has the hp the tile had, which is none.
   With no hp it `is already knocked out` to anyone who attacks it, so a settlement cannot be destroyed until somebody repairs its totem pole.
-  **Open.** This looks like an accident, but it decides whether settlements can fall; decide before cutover.
+  **Open.** This looks like an accident, but it decides whether settlements can fall. Left undecided at cutover; the port keeps the original's behaviour until it is decided.
 - The founder of a settlement is not made a resident of it, and it has no leader until the day's tick finds one.
 - `join` and `leave` cost nothing. Neither touches the player's vote, and a leader who leaves is leader until the day's tick.
 - `leave` works anywhere, though the button is shown only at the totem pole of the player's own settlement.
@@ -636,9 +638,9 @@ Add to this list while porting; anything surprising in the Ruby goes here with a
   The waivers, each with its reason, are in `tools/traceability/waived.txt`: the self-loading classes, the patches to core classes, the SQL builder, and five functions nothing called.
   Of 265 functions, 212 are traced and 53 waived.
   The check is by name, so it finds what was forgotten and does not prove what was done; `test.rb`, `importdb.rb` and `data.rb` are left out.
-  The tool is deleted with the Ruby.
+  The tool was deleted with the Ruby at cutover, with 0 missing.
 - **Unit tests.**
-  Port the cases in `test.rb`, but against a temporary database with fixtures created by the test, a fixed clock and a seeded random source.
+  Port the cases in `test.rb` (done; reviewed at 0.22.0, see `PORTING_FILE_STATUS.md`), but against a temporary database with fixtures created by the test, a fixed clock and a seeded random source.
   Add table-driven tests for the pure functions first (`a_an`, `describe_number`, `offset_to_dir`, `insert_names`, `season`, `ap_cost`, `item_stat`, `random_select`), since they need no database and everything else depends on them.
 - **Handler tests.**
   `httptest` for signup, login, an action round trip, permission checks on profile, settlement and admin pages.

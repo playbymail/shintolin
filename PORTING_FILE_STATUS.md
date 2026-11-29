@@ -1,16 +1,18 @@
 # Porting File Status
+
+The files of the original and what became of each. Those marked deleted were removed at cutover (version 0.22.1) and are at the tag `ruby-original`.
 | Filename                                                | Disposition or Status |
 |---------------------------------------------------------|-----------------------|
 | ./.htaccess                                             | ported (phase 7): the `*.php` redirect to `/` is `redirectPHP` in `internal/web/pages.go`; deleted at cutover |
-| ./admin.cgi                                             | ported (phase 7): `shintolin admin grant-ap` in `cmd/shintolin/main.go` |
-| ./chat.cgi                                              | ported (phase 5, batch 2): `internal/web/chat.go`, `templates/chat.html` |
-| ./cronjobs                                              | ported (phase 6): the schedules are `TickGroup.Period`, and `game.Scheduler` runs them inside the server |
-| ./crons-ap.rb                                           | ported (phase 6): the `ap` group of `Turn.Tick` in `internal/game/ticks.go` |
-| ./crons-day.rb                                          | ported (phase 6): the `day` group of `Turn.Tick` in `internal/game/ticks.go` |
-| ./crons-hunger.rb                                       | ported (phase 6): the `hunger` group of `Turn.Tick` in `internal/game/ticks.go` |
-| ./data.rb                                               | ported (phase 2): converted to `internal/data/data.json`; retired |
+| ./admin.cgi                                             | ported (phase 7): `shintolin admin grant-ap` in `cmd/shintolin/main.go`; deleted at cutover |
+| ./chat.cgi                                              | ported (phase 5, batch 2): `internal/web/chat.go`, `templates/chat.html`; deleted at cutover |
+| ./cronjobs                                              | ported (phase 6): the schedules are `TickGroup.Period`, and `game.Scheduler` runs them inside the server; deleted at cutover |
+| ./crons-ap.rb                                           | ported (phase 6): the `ap` group of `Turn.Tick` in `internal/game/ticks.go`; deleted at cutover |
+| ./crons-day.rb                                          | ported (phase 6): the `day` group of `Turn.Tick` in `internal/game/ticks.go`; deleted at cutover |
+| ./crons-hunger.rb                                       | ported (phase 6): the `hunger` group of `Turn.Tick` in `internal/game/ticks.go`; deleted at cutover |
+| ./data.rb                                               | ported (phase 2): converted to `internal/data/data.json`; retired; deleted at cutover |
 | ./data_guide                                            | not ported: kept as documentation |
-| ./dbtemplate.sql                                        | ported (phase 2): `internal/store/schema.sql` |
+| ./dbtemplate.sql                                        | ported (phase 2): `internal/store/schema.sql`; deleted at cutover |
 | ./doc/classes/Animal.html                               | not ported: generated RDoc; deleted at cutover |
 | ./doc/classes/Animal.src/M000398.html                   | not ported: generated RDoc; deleted at cutover |
 | ./doc/classes/Animal.src/M000399.html                   | not ported: generated RDoc; deleted at cutover |
@@ -493,18 +495,18 @@
 | ./doc/fr_method_index.html                              | not ported: generated RDoc; deleted at cutover |
 | ./doc/index.html                                        | not ported: generated RDoc; deleted at cutover |
 | ./doc/rdoc-style.css                                    | not ported: generated RDoc; deleted at cutover |
-| ./edit-map.cgi                                          | ported (phase 7): `internal/web/maps.go`, `templates/edit-map.html`; administrators only |
-| ./functions-html.rb                                     | ported (phases 4 to 7): the view structs of `internal/web` and the templates under `internal/web/templates/` |
-| ./functions-mysql.rb                                    | ported (phase 2): `internal/store`; queries are added as later phases need them |
-| ./functions.rb                                          | ported (phases 3 to 7): auth, rules, descriptions, actions, the `tick_*` functions and the edits of the profile and settlement pages are in `internal/game` and `internal/web` |
-| ./game.cgi                                              | ported (phases 3 to 5): `internal/web/game.go` |
-| ./game_display.rb                                       | ported (phase 4): `internal/web/views.go`, `templates/game.html` |
+| ./edit-map.cgi                                          | ported (phase 7): `internal/web/maps.go`, `templates/edit-map.html`; administrators only; deleted at cutover |
+| ./functions-html.rb                                     | ported (phases 4 to 7): the view structs of `internal/web` and the templates under `internal/web/templates/`; deleted at cutover |
+| ./functions-mysql.rb                                    | ported (phase 2): `internal/store`; queries are added as later phases need them; deleted at cutover |
+| ./functions.rb                                          | ported (phases 3 to 7): auth, rules, descriptions, actions, the `tick_*` functions and the edits of the profile and settlement pages are in `internal/game` and `internal/web`; deleted at cutover |
+| ./game.cgi                                              | ported (phases 3 to 5): `internal/web/game.go`; deleted at cutover |
+| ./game_display.rb                                       | ported (phase 4): `internal/web/views.go`, `templates/game.html`; deleted at cutover |
 | ./ideas                                                 | not ported: kept as documentation |
 | ./images/parchmentbg.xcf                                | not ported: an image source file, not served |
-| ./importdb.rb                                           | not ported: one-off migration from the PHP version |
-| ./index.cgi                                             | ported (phase 3): `internal/web/index.go`, `templates/index.html`, `templates/news.html` |
+| ./importdb.rb                                           | not ported: one-off migration from the PHP version; deleted at cutover |
+| ./index.cgi                                             | ported (phase 3): `internal/web/index.go`, `templates/index.html`, `templates/news.html`; deleted at cutover |
 | ./index.html                                            | not ported: redirect stub; deleted at cutover |
-| ./internal/data/convert.rb                              | kept until cutover: the record of how `data.json` was derived from `data.rb` |
+| ./internal/data/convert.rb                              | the record of how `data.json` was derived from `data.rb`; deleted at cutover |
 | ./internal/data/data.json                               | new (phase 2): the static data, replacing `data.rb` |
 | ./internal/store/schema.sql                             | new (phase 2): the SQLite schema, from `dbtemplate.sql` |
 | ./internal/web/static/faq.html                          | moved from `./faq.html`; served at its old URL |
@@ -561,20 +563,20 @@
 | ./internal/web/templates/terrain.html                   | new (phase 7): the page of `terrain.cgi` |
 | ./internal/web/templates/world.html                     | new (phase 7): the page of `world.cgi` |
 | ./LICENSE                                               | kept |
-| ./map.cgi                                               | ported (phase 7): `internal/web/maps.go`, `templates/map.html` |
-| ./markov.cgi                                            | ported (phase 7): `internal/game/markov.go`, `internal/web/maps.go`, `templates/markov.html` |
-| ./mondo.cgi                                             | ported (phase 7): `shintolin admin set-donor` and `admin donors` in `cmd/shintolin/main.go` |
-| ./mysql-connect.rb                                      | not ported: replaced by `store.Open` |
-| ./profile.cgi                                           | ported (phase 7): `internal/web/profile.go`, `internal/game/profile.go`, `templates/profile.html` |
-| ./rankings.cgi                                          | ported (phase 7): `internal/web/rankings.go`, `templates/rankings.html` |
+| ./map.cgi                                               | ported (phase 7): `internal/web/maps.go`, `templates/map.html`; deleted at cutover |
+| ./markov.cgi                                            | ported (phase 7): `internal/game/markov.go`, `internal/web/maps.go`, `templates/markov.html`; deleted at cutover |
+| ./mondo.cgi                                             | ported (phase 7): `shintolin admin set-donor` and `admin donors` in `cmd/shintolin/main.go`; deleted at cutover |
+| ./mysql-connect.rb                                      | not ported: replaced by `store.Open`; never tracked by Git (it held credentials) |
+| ./profile.cgi                                           | ported (phase 7): `internal/web/profile.go`, `internal/game/profile.go`, `templates/profile.html`; deleted at cutover |
+| ./rankings.cgi                                          | ported (phase 7): `internal/web/rankings.go`, `templates/rankings.html`; deleted at cutover |
 | ./README                                                | kept; to be updated at cutover (phase 8) |
-| ./settle.cgi                                            | ported (phase 7): `internal/web/maps.go`, `templates/settle.html`; `can_settle?` is `Turn.CanSettle` |
-| ./settlement.cgi                                        | ported (phase 7): `internal/web/settlement.go`, `internal/game/profile.go`, `templates/settlement.html` |
-| ./signup.cgi                                            | ported (phase 3): `internal/web/index.go`, `internal/game/signup.go` |
-| ./skills.cgi                                            | ported (phase 5, batch 7): `internal/web/skills.go`, `internal/game/skills.go`, `templates/skills.html` |
+| ./settle.cgi                                            | ported (phase 7): `internal/web/maps.go`, `templates/settle.html`; `can_settle?` is `Turn.CanSettle`; deleted at cutover |
+| ./settlement.cgi                                        | ported (phase 7): `internal/web/settlement.go`, `internal/game/profile.go`, `templates/settlement.html`; deleted at cutover |
+| ./signup.cgi                                            | ported (phase 3): `internal/web/index.go`, `internal/game/signup.go`; deleted at cutover |
+| ./skills.cgi                                            | ported (phase 5, batch 7): `internal/web/skills.go`, `internal/game/skills.go`, `templates/skills.html`; deleted at cutover |
 | ./suggestions                                           | not ported: kept as documentation |
 | ./techtree                                              | not ported: kept as documentation |
-| ./terrain.cgi                                           | ported (phase 7): `internal/web/maps.go`, `templates/terrain.html`; administrators only |
+| ./terrain.cgi                                           | ported (phase 7): `internal/web/maps.go`, `templates/terrain.html`; administrators only; deleted at cutover |
 | ./test.rb                                               | reviewed (0.22.0): each of its 25 cases has a Go counterpart, except `test_mysql_max_id` (MySQL plumbing that SQLite does not need); `test_has_items?` is covered through the `You need ...` messages of `craft` and `build`; deleted at cutover |
 | ./tropes.txt                                            | not ported: kept as documentation |
-| ./world.cgi                                             | ported (phase 7): `internal/web/maps.go`, `templates/world.html` |
+| ./world.cgi                                             | ported (phase 7): `internal/web/maps.go`, `templates/world.html`; deleted at cutover |

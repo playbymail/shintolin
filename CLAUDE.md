@@ -7,16 +7,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - @WORKFLOW.md — binding rules for agents: priorities, the `agent` environment, checks, versioning, git workflow.
   Follow it exactly.
 - @TOOLING.md — when to build a tool instead of running shell commands, and how a tool should behave.
-- `PORTING.md` — the plan for the Ruby-to-Go port: target package layout, page and function mapping, design decisions, phases, and the list of known quirks.
-  Read the relevant section before porting anything.
+- `PORTING.md` — the plan the Ruby-to-Go port followed: package layout, page and function mapping, design decisions, phases, and the list of known quirks of the original with what became of each.
+  Read the relevant section before changing a rule.
 
 ## What this repository is
 
 Shintolin is a 2010 browser-based Stone Age multiplayer game, written as Ruby 1.8 CGI scripts over MySQL.
-It is being ported to a single Go binary (`github.com/playbymail/shintolin`).
-The repository currently holds both: the complete original Ruby at the root, and the first pieces of the Go port.
+It has been ported to a single Go binary (`github.com/playbymail/shintolin`).
+The Ruby was removed at cutover; the tag `ruby-original` is the last commit that has it (`git show ruby-original:functions.rb`).
 
-Phases 1 (the skeleton), 2 (data and schema), 3 (accounts), 4 (the read-only game view), 6 (the ticks) and 7 (the remaining pages) of `PORTING.md` are done, which leaves phase 8 (cutover); phase 5 (the actions) is done too, in batches 1 (`move`, `search`, `drop`, `take`, `give`), 2 (`say`, `chat`, `write`, the chat page), 3 (`attack`, `use`, frags), 4 (`craft`, `build`, `repair`, `chop tree`, `quarry`, `add fuel`), 5 (`dig`, `sow`, `water`, `harvest`, `fill`), 6 (`settle`, `join settlement`, `leave settlement`, `vote`), and 7 (the skills page, in `internal/game/skills.go` and `internal/web/skills.go`).
+Every phase of `PORTING.md` is done, phase 8 (cutover) apart from removing the CSRF token; phase 5 (the actions) was done in batches 1 (`move`, `search`, `drop`, `take`, `give`), 2 (`say`, `chat`, `write`, the chat page), 3 (`attack`, `use`, frags), 4 (`craft`, `build`, `repair`, `chop tree`, `quarry`, `add fuel`), 5 (`dig`, `sow`, `water`, `harvest`, `fill`), 6 (`settle`, `join settlement`, `leave settlement`, `vote`), and 7 (the skills page, in `internal/game/skills.go` and `internal/web/skills.go`).
 `cmd/shintolin` has the `serve` (the default), `initdb`, `tick`, `admin`, `play` and `version` subcommands.
 `play` (`cmd/shintolin/play.go`) runs a script of JSON commands straight against `game.Turn`, with no web server, and prints a JSON result for each; `cmd/shintolin/README.md` documents the commands.
 Use it, not a server and `curl`, to try a rule out or to play through a change.
@@ -30,7 +30,7 @@ Those handlers run inside `asVisitor`, `asPlayer` or `asAdmin` (`internal/web/pa
 The rules are methods on `game.Turn`, which carries the transaction, the data, the clock, the random source and the viewer for one request.
 `internal/web/views.go` builds the view structs that `templates/game.html` lays out.
 The stylesheet, `faq.html` and the images have moved from the repository root to `internal/web/static/`; they are still served at their old URLs.
-`internal/data` loads and validates the static data from the embedded `data.json`, which has replaced `data.rb` as the source of truth.
+`internal/data` loads and validates the static data from the embedded `data.json`, the source of truth for it (it was converted from `data.rb`).
 `internal/store` owns the SQLite database: `schema.sql`, the `View` and `Update` transactions, and the query methods on `*store.Tx`.
 Accounts are made through the signup form; the `invite` subcommand described in `WORKFLOW.md` does not exist.
 An administrator, who may use the map editor and the terrain list, is a player marked with `admin set-admin <player name>`.
@@ -49,7 +49,6 @@ go run ./cmd/shintolin -env agent admin set-admin Ug   # also grant-ap, set-dono
 go run ./cmd/shintolin -env agent play -db :memory: tmp/script.jsonl   # drive the game from a script; -h lists the commands
 go run ./cmd/shintolin -env agent play scripts/dev-map.jsonl          # paint the development map into the agent database
 go run ./cmd/shintolin -env agent play -db :memory: scripts/dev-map.jsonl scripts/playthrough.jsonl   # the play-through
-go run ./tools/traceability                  # Ruby functions no Go comment claims; -v lists them all
 go run ./tools/mapimport -o scripts/dev-map.jsonl   # write the development map again from tools/mapimport/shintolin.tsv
 go run ./tools/mapimage                      # draw the development map to tmp/dev-map.png; any paint script may be named
 ```
@@ -57,42 +56,22 @@ go run ./tools/mapimage                      # draw the development map to tmp/d
 Both checks must pass before committing any change to Go code, `go.mod` or `go.sum`, and such a commit must also bump `version.go`.
 Build outputs and scratch files go under `tmp/` (create it with `mkdir -p tmp`), never the repository root.
 
-The Ruby code cannot be run: it needs Ruby 1.8 and the old `mysql` gem.
-`test.rb` needs a live database with hard-coded row ids, so it is a source of test cases to port, not something to execute.
-The one Ruby file that still loads is `data.rb` (a pure literal), which `internal/data/convert.rb` turned into `data.json` with the system Ruby.
-That conversion is finished; change the JSON, not `data.rb`.
+## The Ruby original
 
-## The Ruby original (the specification)
-
-There is no way to diff the port against a running original, so the Ruby source is the specification and the port is a read-and-translate.
-
-- `functions.rb` — nearly all game logic: the action functions, the twelve `tick_*` functions, the `describe_*` text generation, auth, and the lazy self-loading classes `User`, `Animal`, `Building`, `Tile`, `Settlement`.
-  It loads `data.rb`, `functions-mysql.rb` and `functions-html.rb`.
-- `data.rb` — one `$Data` hash literal defining every animal, building, item, region, skill and terrain.
-  `data_guide` documents its fields.
-  The database stores numeric ids; the data cross-references by key.
-- `functions-mysql.rb`, `mysql-connect.rb` — a hash-to-SQL builder over a global `$mysql` connection.
-  No transactions.
-- `functions-html.rb` — HTML built by string concatenation, with no escaping.
-- `*.cgi` — one script per URL.
-  `game.cgi` is the hub: it is the login target, and it dispatches on the `action` form value (the lower-cased button label, such as `chop tree`) to a function in `functions.rb`, then renders through `game_display.rb`.
-- `crons-ap.rb`, `crons-hunger.rb`, `crons-day.rb` — the hourly, eight-hourly and daily tick groups, scheduled by `cronjobs`.
-- `dbtemplate.sql` — the MySQL schema (11 tables).
-
-Things the Ruby leans on that do not carry over to a long-lived Go server, all detailed in `PORTING.md` section 5: per-request globals (`$user`, `$target`, `$params`), a fresh process per request, read-then-write updates without transactions, database columns compared as strings, and a patched `NilClass` that makes calls on `nil` succeed silently.
-
-`doc/` is generated RDoc for the Ruby code; do not edit it or port it.
-`ideas`, `suggestions`, `techtree` and `tropes.txt` are design notes.
+The Ruby was the specification of the port, which was a read-and-translate; it is kept at the tag `ruby-original`.
+To see what the original did, read it there: `git show ruby-original:functions.rb` holds nearly all of the game logic, `data.rb` the static data, `game.cgi` and `game_display.rb` the game screen, and the other `*.cgi` files one page each.
+It cannot be run: it needs Ruby 1.8 and the old `mysql` gem.
+Behaviour of the original that looked wrong is in `PORTING.md` section 7, each with the decision taken.
 
 ## The Go port
 
-Target layout (`PORTING.md` section 2): `cmd/shintolin`, then `internal/data` (typed static data), `internal/store` (all SQL), `internal/game` (rules; no HTTP, no SQL strings), `internal/web` (handlers, templates, static files).
+Layout (`PORTING.md` section 2): `cmd/shintolin`, then `internal/data` (typed static data), `internal/store` (all SQL), `internal/game` (rules; no HTTP, no SQL strings), `internal/web` (handlers, templates, static files).
 `game` depends on `data` and `store`; `web` depends on `game`.
 
-Conventions to keep while porting:
+Conventions to keep:
 
-- Each Go function names the Ruby function it came from in its doc comment; cutover depends on that traceability.
-  Write it as a `Ruby:` line, and name a method as `Class#name`: `tools/traceability` reads those comments, and its test fails when a Ruby function is neither named nor waived in `tools/traceability/waived.txt`.
+- A Go function ported from the Ruby names the function it came from in a `Ruby:` line of its doc comment, a method as `Class#name`.
+  Keep those lines; they say where to look at the tag `ruby-original`.
 - Surprising Ruby behaviour is recorded in `PORTING.md` section 7 with a decision.
   Fix crashes and security holes; preserve anything that affects game balance.
 - The clock and the random source are injected, so tests run with a fixed time and seed.

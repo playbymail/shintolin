@@ -1,15 +1,15 @@
 # Shintolin
 
 Shintolin is a browser-based multiplayer game set in the Stone Age.
-It was written in 2010 as Ruby CGI scripts over MySQL, and is being ported here to a single Go binary over SQLite.
+It was written in 2010 as Ruby CGI scripts over MySQL, and has been ported here to a single Go binary over SQLite.
 
-The repository holds both for now: the Ruby original at the root, which is the specification of the port and no longer runs, and the Go port.
+The Ruby original was the specification of the port. It no longer runs, and was removed at cutover; the tag `ruby-original` is the last commit that has it.
 
 - `cmd/shintolin/README.md`: the binary, its commands and its settings.
-- `PORTING.md`: the plan of the port and what is left of it.
+- `PORTING.md`: the plan of the port, its decisions, and the original's quirks and what became of them.
 - `PLAYTHROUGH.md`: the scripted play-through that checks the port end to end.
 - `WORKFLOW.md`: how to build, test and commit.
-- `README`: the original's own instructions, kept until the Ruby goes.
+- `README`: the original's copyright notice.
 
 ```sh
 go test ./...
@@ -24,7 +24,7 @@ What in this repository came from somewhere else.
 
 | What | Where it is | From | Licence |
 |------|-------------|------|---------|
-| The game: its rules, text, data, stylesheet and tile images | The Ruby files at the root; `internal/data/data.json` and `internal/web/static/`, which were made from them | Shintolin, copyright 2010 Isaac Lewis | AGPL-3.0-or-later |
+| The game: its rules, text, data, stylesheet and tile images | `internal/data/data.json` and `internal/web/static/`, which were made from the Ruby files at the tag `ruby-original` | Shintolin, copyright 2010 Isaac Lewis | AGPL-3.0-or-later |
 | The map for development and testing | `tools/mapimport/shintolin.tsv`, and most of `scripts/dev-map.jsonl`, which is made from it | `data/map-backups/shintolin.tsv` of [JohnJuraz/shintolin-1](https://github.com/JohnJuraz/shintolin-1) at commit `de75121`: a fork, by way of `tmpillbox/shintolin`, of [troygoode/shintolin](https://github.com/troygoode/shintolin), a rewrite of the game for Node | AGPL-3.0 |
 
 Notes on the map:
