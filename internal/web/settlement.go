@@ -63,7 +63,9 @@ type settlementEdit struct {
 // settlement shows a settlement's page to anyone. Its leader may change
 // it there, and its residents choose whom they support as leader.
 //
-// Ruby: settlement.cgi. Differences:
+// Ruby: settlement.cgi, with Settlement#inhabitants,
+// Settlement#inhabitant_links, Settlement#leader_link and
+// Settlement#population. Differences:
 //
 //   - A change or a vote is a POST from a session, with its CSRF value.
 //   - The description is stored as typed and escaped when shown; the

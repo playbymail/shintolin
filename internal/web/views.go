@@ -468,7 +468,8 @@ func itemPlural(item *data.Item) (string, error) { return game.Capitalize(item.P
 // targetSelect lists things to aim an action at. The first option is
 // nobody, under the name given.
 //
-// Ruby: html_select_target and the html_option_* functions. Those marked
+// Ruby: html_select_target with html_option_animal, html_option_building
+// and html_option_user. Those marked
 // an animal as selected when a player with the same id was the target;
 // here the kind must match too.
 func (sc *screen) targetSelect(nobody string, targets ...[]selectOption) formPart {
@@ -547,6 +548,7 @@ func (sc *screen) forms() ([]actionForm, string, error) {
 			return nil, "", err
 		}
 		if len(buildable) > 0 {
+			// Ruby: html_select_building.
 			box := selectBox{Name: "building", Wide: true}
 			for _, b := range buildable {
 				box.Options = append(box.Options, option(strconv.Itoa(b.Building.ID), t.DescribeBuild(b)))
@@ -576,6 +578,7 @@ func (sc *screen) forms() ([]actionForm, string, error) {
 		if err != nil {
 			return nil, "", err
 		}
+		// Ruby: stockpile_has_item? as the filter of the list.
 		stocked, _ := sc.itemSelect(sc.items(func(i *data.Item) bool {
 			return slices.ContainsFunc(pile, func(p store.ItemAmount) bool { return p.ItemID == i.ID && p.Amount > 0 })
 		}), itemPlural)

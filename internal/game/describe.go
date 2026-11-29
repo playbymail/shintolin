@@ -300,7 +300,7 @@ func truncate(s string) string {
 // in the tooltip. A dazed player is always marked so; showHP also shows
 // the hp of a player who is hurt.
 //
-// Ruby: html_userlink. "Hurt" there means below Max_HP, not below the
+// Ruby: html_userlink and User#link. "Hurt" there means below Max_HP, not below the
 // player's own maximum.
 func (t *Turn) UserLink(u *store.User, withDesc, showHP bool) (string, error) {
 	desc := ""
@@ -377,7 +377,7 @@ func (t *Turn) SettlementDescription(s *store.Settlement) (string, error) {
 // SettlementRegion returns the name of the region a settlement's totem
 // pole stands in.
 //
-// Ruby: Settlement#region_name.
+// Ruby: Settlement#region_name, by way of Settlement#region_id.
 func (t *Turn) SettlementRegion(s *store.Settlement) (string, error) {
 	tile, err := t.Tx.Tile(s.X, s.Y)
 	if err != nil {

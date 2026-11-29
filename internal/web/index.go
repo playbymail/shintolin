@@ -51,7 +51,7 @@ type indexPage struct {
 	Msg      string
 	Username string
 	// OpenSettlements are the settlements a new player may start in, and
-	// Settlement is the one to preselect.
+	// Settlement is the one to preselect. Ruby: settlement_box.
 	OpenSettlements []*store.Settlement
 	Settlement      int
 	News            template.HTML

@@ -42,6 +42,7 @@ go run ./cmd/shintolin -env agent            # serve; always -env agent
 go run ./cmd/shintolin -env agent initdb     # create the tables; safe to repeat
 go run ./cmd/shintolin -env agent tick day   # run a group of ticks now: ap, hunger or day
 go run ./cmd/shintolin -env agent admin set-admin Ug   # also grant-ap, set-donor, unset-donor, unset-admin, donors, admins
+go run ./tools/traceability                  # Ruby functions no Go comment claims; -v lists them all
 ```
 
 Both checks must pass before committing any change to Go code, `go.mod` or `go.sum`, and such a commit must also bump `version.go`.
@@ -82,6 +83,7 @@ Target layout (`PORTING.md` section 2): `cmd/shintolin`, then `internal/data` (t
 Conventions to keep while porting:
 
 - Each Go function names the Ruby function it came from in its doc comment; cutover depends on that traceability.
+  Write it as a `Ruby:` line, and name a method as `Class#name`: `tools/traceability` reads those comments, and its test fails when a Ruby function is neither named nor waived in `tools/traceability/waived.txt`.
 - Surprising Ruby behaviour is recorded in `PORTING.md` section 7 with a decision.
   Fix crashes and security holes; preserve anything that affects game balance.
 - The clock and the random source are injected, so tests run with a fixed time and seed.

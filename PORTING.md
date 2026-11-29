@@ -625,6 +625,12 @@ Add to this list while porting; anything surprising in the Ruby goes here with a
 - **Traceability.**
   Each Go function names the Ruby function it came from in its doc comment.
   A script compares `grep '^def '` over the Ruby files with those comments, and the list of unported functions must be empty (or explicitly waived) before cutover.
+  Done: `go run ./tools/traceability` (add `-v` for the whole list), and its test runs the check with `go test ./...`.
+  A function is traced when a Go comment with a `Ruby:` line names it; a method must be named as `Class#name`.
+  The waivers, each with its reason, are in `tools/traceability/waived.txt`: the self-loading classes, the patches to core classes, the SQL builder, and five functions nothing called.
+  Of 265 functions, 212 are traced and 53 waived.
+  The check is by name, so it finds what was forgotten and does not prove what was done; `test.rb`, `importdb.rb` and `data.rb` are left out.
+  The tool is deleted with the Ruby.
 - **Unit tests.**
   Port the cases in `test.rb`, but against a temporary database with fixtures created by the test, a fixed clock and a seeded random source.
   Add table-driven tests for the pure functions first (`a_an`, `describe_number`, `offset_to_dir`, `insert_names`, `season`, `ap_cost`, `item_stat`, `random_select`), since they need no database and everything else depends on them.

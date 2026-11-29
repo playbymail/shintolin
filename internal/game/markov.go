@@ -9,7 +9,8 @@ import "strings"
 // words, each word one that somewhere in the text follows the word before
 // it. A text with no words gives no paragraphs.
 //
-// Ruby: the Markov class of markov.cgi. The word that ends the text is
+// Ruby: the Markov class of markov.cgi (Markov#initialize, which reads
+// the text, and Markov#chain) with Array#rand_select. The word that ends the text is
 // followed by nothing, and after it, as there, the chain starts again from
 // any word. The Ruby picked its words from the keys of a hash, in whatever
 // order that kept them; here they are in the order they first appear. An

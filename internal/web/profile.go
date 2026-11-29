@@ -49,7 +49,8 @@ type profilePage struct {
 // profile shows a player's profile to anyone, and lets the player change
 // their own description and picture.
 //
-// Ruby: profile.cgi. Differences:
+// Ruby: profile.cgi, with User#donated?, User#joined and User#lastrevive.
+// Differences:
 //
 //   - A change is a POST from the player's own session, with its CSRF
 //     value. The Ruby took one from a link.

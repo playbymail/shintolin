@@ -29,6 +29,8 @@ const (
 )
 
 // What a player has when they have said nothing of themselves.
+//
+// Ruby: User#description, User#image and Settlement#image.
 const (
 	DefaultUserDescription = "A rather non-descript individual."
 	DefaultUserImage       = "images/cave_art.jpg"

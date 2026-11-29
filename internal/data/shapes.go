@@ -85,6 +85,8 @@ type BySeason[T any] struct {
 
 // For returns the value for season s, or the default when the season has no
 // value of its own.
+//
+// Ruby: the choice by season in Tile#image and its like.
 func (b BySeason[T]) For(s Season) T {
 	if v, ok := b.Seasons[s]; ok {
 		return v

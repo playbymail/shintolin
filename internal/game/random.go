@@ -65,7 +65,7 @@ func (r *Rand) ToInt(x float64) int {
 // then the result may be no option at all: ok is false. With a denom of 0
 // the chances are out of their own total.
 //
-// Ruby: random_select. That walked a hash, whose order in Ruby 1.8 was
+// Ruby: random_select, with sum_coll for the total. That walked a hash, whose order in Ruby 1.8 was
 // arbitrary; here the options are tried in the order given.
 func (r *Rand) Select(chances []float64, denom float64) (index int, ok bool) {
 	if denom == 0 {

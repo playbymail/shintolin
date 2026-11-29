@@ -37,6 +37,11 @@ type victim struct {
 
 // findVictim looks up the target of an attack. ok is false when there is
 // nothing there to attack.
+//
+// Ruby: the lookups of attack, with Animal#name and Building#name for the
+// "the" before a name, and same_location?, which is the three
+// comparisons that set near. The other actions that called it (give, say,
+// revive) compare the coordinates where they stand.
 func (t *Turn) findVictim(u *store.User, target Target) (v victim, ok bool, err error) {
 	v.kind = target.Kind
 	switch target.Kind {
@@ -389,7 +394,7 @@ func (t *Turn) attackResponse(v victim, attacker *store.User) (string, error) {
 // directions are the eight compass points, in the order random_dir drew
 // from.
 //
-// Ruby: directions.
+// Ruby: directions and random_dir.
 var directions = [...]string{"N", "NW", "W", "SW", "S", "SE", "E", "NE"}
 
 // moveAnimal moves an animal one tile in a random direction, if within
