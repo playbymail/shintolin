@@ -53,9 +53,16 @@ var pinned = []struct {
 	{"skill", "lumberjack", 15},
 	{"skill", "mountaineering", 17},
 	{"terrain", "grassland", 1},
+	{"terrain", "forest", 2},
 	{"terrain", "wilderness", 3},
+	{"terrain", "cleared_wood", 4},
+	{"terrain", "thick_forest", 6},
+	{"terrain", "woodland", 7},
 	{"terrain", "dirt_track", 8},
 	{"terrain", "empty_field", 9},
+	{"terrain", "pine_forest_1", 21},
+	{"terrain", "pine_forest_2", 22},
+	{"terrain", "pine_forest_3", 23},
 	{"terrain", "wheat_field", 91},
 }
 

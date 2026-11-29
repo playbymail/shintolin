@@ -239,6 +239,13 @@ const minimal = `{
   "terrain": {
     "grassland":   {"id": 1, "ap": 1, "image": "a.jpg", "description": "d"},
     "wilderness":  {"id": 3, "ap": 2, "image": "a.jpg", "description": "d"},
+    "forest": {"id": 2, "ap": 1, "image": "a.jpg", "description": "d"},
+    "cleared_wood": {"id": 4, "ap": 1, "image": "a.jpg", "description": "d"},
+    "thick_forest": {"id": 6, "ap": 1, "image": "a.jpg", "description": "d"},
+    "woodland": {"id": 7, "ap": 1, "image": "a.jpg", "description": "d"},
+    "pine_forest_1": {"id": 21, "ap": 1, "image": "a.jpg", "description": "d"},
+    "pine_forest_2": {"id": 22, "ap": 1, "image": "a.jpg", "description": "d"},
+    "pine_forest_3": {"id": 23, "ap": 1, "image": "a.jpg", "description": "d"},
     "dirt_track":  {"id": 8, "ap": 0.5, "image": "a.jpg", "description": "d"},
     "empty_field": {"id": 9, "ap": 1, "image": "a.jpg", "description": "d"},
     "wheat_field": {"id": 91, "ap": 1, "image": "a.jpg", "description": "d"}

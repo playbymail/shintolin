@@ -293,7 +293,7 @@ Each phase ends with something that runs.
    1. `move`, `search`, `drop`, `take`, `give` *(done)*
    2. `say`, `chat`, `write`, and the chat page *(done)*
    3. `attack` (user, animal, building), `use` (heal, revive, feed), frags *(done)*
-   4. `craft`, `build`, `repair`, `chop tree`, `quarry`, `add fuel`
+   4. `craft`, `build`, `repair`, `chop tree`, `quarry`, `add fuel` *(done)*
    5. `dig`, `sow`, `water`, `harvest`, `fill`
    6. `settle`, `join settlement`, `leave settlement`, `vote`
    7. skills page: buy and sell
@@ -395,6 +395,14 @@ Fix (crashes, dead code, security):
   A target that is not a player who exists is the user themselves.
 - `destroy_building` found the settlement of a totem pole with `Tile#settlement`, which gives nothing where two totem poles are in reach of each other; the settlement then outlived its totem pole.
   The settlement founded on the tile is the one destroyed.
+- `craft` with an item, and `build` with a building, that the data does not know crashed, as did `build` of building 0 on an empty tile, which was taken for a repair.
+  They do nothing.
+- `add_fuel` stored an action message with no target, `$ACTOR threw a stick on the fire`, which no page could show.
+  It is not stored.
+- `chop_tree` set the terrain to `NULL` when the tree cover fell on a terrain its `case` did not list.
+  Every terrain with trees is listed (`thinned` in `actions_make.go`), and one that is not would be left as it is.
+- `Building#repair` had no multiplier for a building with more hp than its maximum, which a campfire fed at 30 hp has, and crashed the page that listed it.
+  Such a building is repaired as a sound one is.
 
 Preserve and document (affects balance; change only on purpose):
 
@@ -473,6 +481,19 @@ Preserve and document (affects balance; change only on purpose):
 - Herbal XP for healing is half the hp healed plus one, a half rounding up or down at random.
 - `use` on oneself reads `healing 2 hp` with no full stop.
 - A noobcake feeds only a player with at most one skill.
+- `craft` never applies the workshop's `craft_ap_bonus`; nothing reads it.
+  What a craft lacks is needed `to build` the item: `You need a stone to build a hand axe.`
+- A tool can break only once the work is done, and each tool leaves a space in the outcome whether it breaks or not: `You craft a hand axe. `
+- `build` of the building that already stands on the tile is its repair, sound or not.
+  Repairing a sound building costs a third of its AP and no materials; only a forged form asks for it.
+- `build` of a totem pole builds nothing: with `can_settle?` satisfied the browser is sent to `settle.cgi`, and the `settle` action (batch 6) builds it.
+  `Turn.Redirect` carries that out of the game package. Until `settle.cgi` is served (phase 7) the redirect answers 404.
+- `can_settle?` makes its verb agree with the number of totem poles, also when it counts huts: `There are only 1 huts near here`, and `There is already 1 settlements`.
+- A field or a dirt track can be made only on grassland or cleared wood, and sets the tile's hp: 2 for a field, 0 for a track.
+- A felled tree thins the forest 12 times in 100. Woodland and the thinnest pine forest become cleared wood, or a dirt track if the tile has no hp left.
+- `quarry` costs 4 AP and frees a boulder half the time, for 2.5 craft XP, the half going either way at random. The pick can break either way.
+- `add_fuel` asks only that the fire has 30 hp or less, so a fire can reach 31, one more than a campfire's maximum.
+- `chop_tree`, `quarry` and `add_fuel` look at the tile and not the floor, except that no tree is felled from indoors.
 
 Add to this list while porting; anything surprising in the Ruby goes here with a decision, instead of being quietly normalised.
 

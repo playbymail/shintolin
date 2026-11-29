@@ -31,6 +31,10 @@ type Turn struct {
 	Viewer *store.User
 	// IPHits is how many requests the viewer's address has made today.
 	IPHits int
+	// Redirect is set by an action that sends the browser to another page
+	// instead of showing the game screen: the page's name, such as
+	// "settle.cgi". The Ruby set $header['Location'].
+	Redirect string
 }
 
 // The actions that user_actions offers, besides those named by a building

@@ -76,10 +76,16 @@ type actionFunc func(t *Turn, u *store.User, in Input) (string, error)
 // Ruby: input_action in game.cgi. "log out" is handled by the web package,
 // which owns the session.
 var actions = map[string]actionFunc{
+	"add fuel": func(t *Turn, u *store.User, _ Input) (string, error) { return t.AddFuel(u) },
 	"attack": func(t *Turn, u *store.User, in Input) (string, error) {
 		return t.Attack(u, in.Target, t.Data.Items.ID(in.Item))
 	},
-	"chat": func(t *Turn, u *store.User, in Input) (string, error) { return t.Chat(u, in.Text) },
+	"build":     func(t *Turn, u *store.User, in Input) (string, error) { return t.Build(u, in.Building) },
+	"chat":      func(t *Turn, u *store.User, in Input) (string, error) { return t.Chat(u, in.Text) },
+	"chop tree": func(t *Turn, u *store.User, _ Input) (string, error) { return t.ChopTree(u) },
+	"craft": func(t *Turn, u *store.User, in Input) (string, error) {
+		return t.Craft(u, t.Data.Items.ID(in.Item))
+	},
 	"drop": func(t *Turn, u *store.User, in Input) (string, error) {
 		return t.Drop(u, t.Data.Items.ID(in.Item), in.Number)
 	},
@@ -89,6 +95,7 @@ var actions = map[string]actionFunc{
 	"move": func(t *Turn, u *store.User, in Input) (string, error) {
 		return t.Move(u, in.X, in.Y, in.Z)
 	},
+	"quarry":  func(t *Turn, u *store.User, _ Input) (string, error) { return t.Quarry(u) },
 	"refresh": func(*Turn, *store.User, Input) (string, error) { return "", nil },
 	"say": func(t *Turn, u *store.User, in Input) (string, error) {
 		return t.Say(u, in.Text, in.Option, in.Target)
@@ -107,14 +114,19 @@ var actions = map[string]actionFunc{
 // a player who is knocked out to take it. An action that is not here is
 // open to them: moving, refreshing and chat.
 var offered = map[string]string{
-	"attack": ActAttack,
-	"drop":   ActDrop,
-	"give":   ActGive,
-	"say":    ActSpeak,
-	"search": ActSearch,
-	"take":   ActTake,
-	"use":    ActUse,
-	"write":  ActWrite,
+	"add fuel":  ActAddFuel,
+	"attack":    ActAttack,
+	"build":     ActBuild,
+	"chop tree": ActChopTree,
+	"craft":     ActCraft,
+	"drop":      ActDrop,
+	"give":      ActGive,
+	"quarry":    ActQuarry,
+	"say":       ActSpeak,
+	"search":    ActSearch,
+	"take":      ActTake,
+	"use":       ActUse,
+	"write":     ActWrite,
 }
 
 // Act performs the action a player asked for and returns the outcome to

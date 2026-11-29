@@ -62,7 +62,7 @@ func (s *server) game(w http.ResponseWriter, r *http.Request) {
 	ip := clientIP(r, s.cfg.TrustProxy)
 
 	var page gamePage
-	loggedOut := false
+	loggedOut, redirect := false, ""
 	err := s.cfg.Store.Update(r.Context(), func(tx *store.Tx) error {
 		session, user, err := authenticate(tx, r, tokenHash, now)
 		if err != nil {
@@ -94,6 +94,10 @@ func (s *server) game(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return err
 			}
+			if turn.Redirect != "" {
+				redirect = turn.Redirect
+				return nil
+			}
 		}
 
 		// Read the player again: the screen shows them as they are now.
@@ -118,6 +122,9 @@ func (s *server) game(w http.ResponseWriter, r *http.Request) {
 	case loggedOut:
 		s.clearSessionCookie(w, r)
 		http.Redirect(w, r, "/index.cgi", http.StatusSeeOther)
+	case redirect != "":
+		// Ruby: $header['Location'], set by build for a totem pole.
+		http.Redirect(w, r, "/"+redirect, http.StatusSeeOther)
 	default:
 		s.render(w, r, "game.html", page)
 	}
