@@ -59,11 +59,12 @@ func (t *Turn) settlementOf(userID int) (*store.Settlement, error) {
 // up, for one log, and the settlement is named. The outcome is HTML.
 //
 // Ruby: settle. Quirks kept: it costs the log but no AP and pays no XP,
-// whatever the data says a totem pole costs; the totem pole is given no hp,
-// so it has what the tile had, which is none; and the founder does not
+// whatever the data says a totem pole costs; and the founder does not
 // become a resident. New: the name is trimmed and cut to the length of the
-// text box, and a name that is empty or cannot be shown is refused. The
-// Ruby took anything.
+// text box, and a name that is empty or cannot be shown is refused, where
+// the Ruby took anything; and the totem pole starts with the hp a build
+// gives it. The Ruby set no hp, so it had what the tile had, which was
+// none, and could not be attacked until it was repaired.
 func (t *Turn) Settle(u *store.User, name string) (string, error) {
 	tile, err := t.Tx.Tile(u.X, u.Y)
 	if err != nil {
@@ -88,7 +89,10 @@ func (t *Turn) Settle(u *store.User, name string) (string, error) {
 	if _, err := t.Tx.ChangeInventory(u.ID, t.Data.Items.Key("log").ID, -1); err != nil {
 		return "", err
 	}
-	tile.BuildingID = totem.ID
+	tile.BuildingID, tile.BuildingHP = totem.ID, totem.MaxHP
+	if totem.BuildHP != nil {
+		tile.BuildingHP = *totem.BuildHP
+	}
 	if err := t.Tx.UpdateTile(tile); err != nil {
 		return "", err
 	}

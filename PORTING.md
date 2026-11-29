@@ -472,6 +472,10 @@ Fix (crashes, dead code, security):
   The animal stays where it is and the storm passes the building by.
 - Cron kept no record of what it had run, so a tick due while the machine was down was lost.
   The `ticks` table records each group's last run, and a group that was missed runs once on startup (5.6).
+- `settle` set the tile's building and not its hp, so a new totem pole had the hp the tile had, which was none.
+  With no hp it `is already knocked out` to anyone who attacked it, so a settlement could not be destroyed until somebody repaired its totem pole.
+  Decided after cutover as an accident: a new totem pole has the hp a build gives (`build_hp`, else `max_hp`, which is 30).
+  The later CoffeeScript port did the same, setting the totem pole's hp when the settlement is founded.
 
 Preserve and document (affects balance; change only on purpose):
 
@@ -576,9 +580,6 @@ Preserve and document (affects balance; change only on purpose):
   `You need an sickle or an axe`.
 - `dig`, `fill`, `sow`, `water` and `harvest` look at the tile and not the floor.
 - `settle` takes one log and nothing else: no AP and no XP, though the data gives a totem pole a `build_ap` of 30.
-- `settle` sets the tile's building and not its hp, so a new totem pole has the hp the tile had, which is none.
-  With no hp it `is already knocked out` to anyone who attacks it, so a settlement cannot be destroyed until somebody repairs its totem pole.
-  **Open.** This looks like an accident, but it decides whether settlements can fall. Left undecided at cutover; the port keeps the original's behaviour until it is decided.
 - The founder of a settlement is not made a resident of it, and it has no leader until the day's tick finds one.
 - `join` and `leave` cost nothing. Neither touches the player's vote, and a leader who leaves is leader until the day's tick.
 - `leave` works anywhere, though the button is shown only at the totem pole of the player's own settlement.
@@ -604,7 +605,6 @@ Preserve and document (affects balance; change only on purpose):
 - `tick_damage_buildings` sends a storm across a region one day in ten. Each building takes `rand(15) - 5` damage if that is more than nothing, a totem pole excepted, and one with no more hp than that is destroyed.
   A building that falls gets the storm's message as well as its own.
 - `tick_spawn_animals` never looks at how many animals a region already has; only hunters keep the numbers down.
-- A totem pole is built with 0 hp, since `settle` sets the building and not its hp, so a new one is described as `ruined`. Kept.
 - An emote is stored as `$ACTOR waves`, so its author reads `You waves`. Kept.
 - `tick_inactive` goes by `lastaction` alone, which the skills page and the chat page do not move.
 - `rankings.cgi` meant to rank by frags when given no `metric`, but tested the parameter against `nil` where a missing one is `""`, so it showed an empty table.
