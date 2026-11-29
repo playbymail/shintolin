@@ -479,6 +479,10 @@ Fix (crashes, dead code, security):
 - `settle` took one log and nothing else: no AP and no XP, though the data gives a totem pole a `build_ap` of 30.
   Decided after cutover as the same accident: `settle` charges the `build_ap` and pays the `build_xp` (which is 0) as `build` would, and like any build it may leave a player with less AP than that below zero.
   The CoffeeScript port charges the 30 AP too.
+- The founder of a settlement was not made a resident of it, and it had no leader until the day's tick found one.
+  Decided after cutover: the founder becomes a resident and the leader, and supports themselves so that the day's tick keeps them as leader until another resident has more support.
+  A founder who belonged to another settlement leaves it, as `join` would, and is told so.
+  The CoffeeScript port also makes the founder a member, the leader, and their own supporter.
 
 Preserve and document (affects balance; change only on purpose):
 
@@ -582,7 +586,6 @@ Preserve and document (affects balance; change only on purpose):
 - `harvest` of a field with no crop costs its AP, yields `0 measures of wheat` and clears the field. It pays no XP.
   `You need an sickle or an axe`.
 - `dig`, `fill`, `sow`, `water` and `harvest` look at the tile and not the floor.
-- The founder of a settlement is not made a resident of it, and it has no leader until the day's tick finds one.
 - `join` and `leave` cost nothing. Neither touches the player's vote, and a leader who leaves is leader until the day's tick.
 - `leave` works anywhere, though the button is shown only at the totem pole of the player's own settlement.
 - The skills page is outside the game's limits: it does not count against the IP limit or move `lastaction`, and a player who is knocked out or out of AP may buy and sell.

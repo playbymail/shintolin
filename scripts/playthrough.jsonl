@@ -58,13 +58,14 @@
 {"do":"act","as":"Ug","action":"craft","item":"digging_stick","expect":"digging stick"}
 
 # 7. Found a settlement: the totem pole sends the browser to settle.cgi,
-# and the form there founds it. A tile with a building will not do.
+# and the form there founds it, with Ug its first resident and leader. A
+# tile with a building will not do.
 {"do":"skill","as":"Ug","buy":"settling","expect":"settling"}
 {"do":"act","as":"Ug","action":"settle","text":"Dunmoor","expect":"You cannot build a totem pole here."}
 {"do":"walk","as":"Ug","x":-27,"y":0}
 {"do":"act","as":"Ug","action":"build","building":"totem","expect":"settle.cgi"}
 {"do":"act","as":"Ug","action":"settle","text":"Dunmoor","expect":"You have established the settlement of Dunmoor."}
-{"do":"look","as":"Ug","expect":"Dunmoor, population 0."}
+{"do":"look","as":"Ug","expect":"Dunmoor, population 1."}
 
 # 8. A second player: speech, shouting from the next tile, and giving.
 {"do":"walk","as":"Og","x":-27,"y":0}
@@ -81,8 +82,8 @@
 {"do":"look","as":"Og","expect":"Ug gave a staff to you"}
 {"do":"act","as":"Ug","action":"give","item":"hand_axe","number":5,"target":{"user":"Og"},"expect":"You give five hand axes to Og."}
 
-# 9. Join, vote and, after the day's tick, lead.
-{"do":"act","as":"Ug","action":"join settlement","expect":"You pledge allegiance to Dunmoor."}
+# 9. Join and vote; the founder is a resident already.
+{"do":"act","as":"Ug","action":"join settlement","expect":"You are already a resident of Dunmoor."}
 {"do":"act","as":"Og","action":"join settlement","expect":"You pledge allegiance to Dunmoor."}
 {"do":"vote","as":"Og","candidate":"Ug","expect":"You pledge your support for Ug"}
 {"do":"vote","as":"Ug","candidate":"Ug","expect":"You pledge your support for Ug"}
@@ -90,7 +91,7 @@
 {"do":"act","as":"Og","action":"leave settlement","expect":"You are no longer a resident of Dunmoor."}
 {"do":"act","as":"Og","action":"join settlement","expect":"You pledge allegiance to Dunmoor."}
 
-# 10. The ticks. The hourly one cuts the granted AP to 100; the day's makes
+# 10. The ticks. The hourly one cuts the granted AP to 100; the day's keeps
 # Ug leader and, over a few days, fills the regions with animals.
 {"do":"tick","group":"ap"}
 {"do":"tick","group":"hunger"}

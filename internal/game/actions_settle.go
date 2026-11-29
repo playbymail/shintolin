@@ -58,15 +58,17 @@ func (t *Turn) settlementOf(userID int) (*store.Settlement, error) {
 // Settle has a player found a settlement on their tile: a totem pole goes
 // up, for one log, and the settlement is named. The outcome is HTML.
 //
-// Ruby: settle. Quirk kept: the founder does not become a resident. New:
-// the name is trimmed and cut to the length of the text box, and a name
-// that is empty or cannot be shown is refused, where the Ruby took
-// anything; and the totem pole costs what a build of it would, and starts
-// with the hp a build gives it. The Ruby took the log but no AP and paid
-// no XP, whatever the data said, and set no hp, so the totem pole had what
-// the tile had, which was none, and could not be attacked until it was
-// repaired. As for any build, a player with less AP than the cost is left
-// below zero.
+// Ruby: settle. Differences: the name is trimmed and cut to the length of
+// the text box, and a name that is empty or cannot be shown is refused,
+// where the Ruby took anything. The totem pole costs what a build of it
+// would, and starts with the hp a build gives it; the Ruby took the log
+// but no AP and paid no XP, whatever the data said, and set no hp, so the
+// totem pole had what the tile had, which was none, and could not be
+// attacked until it was repaired. As for any build, a player with less AP
+// than the cost is left below zero. And the founder becomes a resident and
+// the leader, and supports themselves, leaving any settlement they
+// belonged to; in the Ruby they were none of these until they joined and
+// the day's tick ran.
 func (t *Turn) Settle(u *store.User, name string) (string, error) {
 	tile, err := t.Tx.Tile(u.X, u.Y)
 	if err != nil {
@@ -104,14 +106,43 @@ func (t *Turn) Settle(u *store.User, name string) (string, error) {
 	if err := t.Tx.UpdateTile(tile); err != nil {
 		return "", err
 	}
-	if _, err := t.Tx.CreateSettlement(name, tile.X, tile.Y, t.Now); err != nil {
+	id, err := t.Tx.CreateSettlement(name, tile.X, tile.Y, t.Now)
+	if err != nil {
+		return "", err
+	}
+	// The founder lives there, leads it, and supports themselves, so the
+	// day's tick keeps them as leader until someone has more support.
+	homeID, err := t.homeOf(u.ID)
+	if err != nil {
+		return "", err
+	}
+	old, err := t.settlementOf(u.ID)
+	if err != nil {
+		return "", err
+	}
+	if err := t.Tx.SetSettlement(u.ID, id); err != nil {
+		return "", err
+	}
+	if err := t.Tx.SetVote(u.ID, u.ID); err != nil {
+		return "", err
+	}
+	made, err := t.Tx.SettlementByID(id)
+	if err != nil {
+		return "", err
+	}
+	made.LeaderID = u.ID
+	if err := t.Tx.UpdateSettlement(made); err != nil {
 		return "", err
 	}
 	shown := html.EscapeString(name)
 	if _, err := t.Tx.PutMessage(store.MsgPersistent, "$ACTOR established the settlement of "+shown, u.ID, 0, t.Now); err != nil {
 		return "", err
 	}
-	return "You have established the settlement of " + shown + ". May it grow and prosper.", nil
+	msg := "You have established the settlement of " + shown + ". May it grow and prosper."
+	if homeID != 0 {
+		msg += " You are no longer a resident of " + html.EscapeString(nameOf(old)) + "."
+	}
+	return msg, nil
 }
 
 // Join has a player at a totem pole become a resident of its settlement,

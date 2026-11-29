@@ -71,7 +71,8 @@ func TestSettle(t *testing.T) {
 				t.Errorf("the name %q: %q, want %q", name, got, want)
 			}
 		}
-		w.village("DUNMOOR", 50, 50)
+		away := w.village("DUNMOOR", 50, 50)
+		w.must(w.Tx.SetSettlement(ug.ID, away.ID))
 		if got, want := s(w.Settle(ug, "Dunmoor")), "There is already a settlement of that name."; got != want {
 			t.Errorf("a name in use: %q, want %q", got, want)
 		}
@@ -80,7 +81,7 @@ func TestSettle(t *testing.T) {
 		}
 
 		got := s(w.Settle(ug, " Dun <Mór> "))
-		if want := "You have established the settlement of Dun &lt;Mór&gt;. May it grow and prosper."; got != want {
+		if want := "You have established the settlement of Dun &lt;Mór&gt;. May it grow and prosper. You are no longer a resident of DUNMOOR."; got != want {
 			t.Errorf("settle: %q, want %q", got, want)
 		}
 		// A log and the 30 AP of building a totem pole, which pays no XP;
@@ -94,12 +95,17 @@ func TestSettle(t *testing.T) {
 		}
 		made, err := w.Tx.SettlementByName("Dun <Mór>")
 		w.must(err)
-		if made.X != 5 || made.Y != 9 || made.LeaderID != 0 || !made.Founded.Equal(w.Now) {
+		if made.X != 5 || made.Y != 9 || made.LeaderID != ug.ID || !made.Founded.Equal(w.Now) {
 			t.Errorf("the settlement: %+v", made)
 		}
-		// The founder is no resident until they join.
-		if home := w.account(ug).SettlementID; home != 0 {
-			t.Errorf("the founder belongs to settlement %d", home)
+		// The founder lives there and supports themselves, so the day's
+		// tick keeps them as leader.
+		if acct := w.account(ug); acct.SettlementID != made.ID || acct.Vote != ug.ID {
+			t.Errorf("the founder: settlement %d, vote %d", acct.SettlementID, acct.Vote)
+		}
+		w.must(w.TickChangeLeader())
+		if after, err := w.Tx.SettlementByID(made.ID); err != nil || after.LeaderID != ug.ID {
+			t.Errorf("after the day's tick: %+v, %v", after, err)
 		}
 		if got, want := w.messages(ug), "persistent: $ACTOR established the settlement of Dun &lt;Mór&gt;\n"; got != want {
 			t.Errorf("messages: %q, want %q", got, want)

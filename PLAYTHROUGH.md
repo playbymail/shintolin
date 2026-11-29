@@ -26,10 +26,10 @@ Everything else is the game's own actions: where the script says `walk`, `forage
 | 4 | Buy a skill | Construction learned; a second skill refused for want of XP |
 | 5 | Build huts, enter one, write on it | Three huts of 20 sticks and 5 staves; `You head inside.`; the writing shown, escaped |
 | 6 | Chop a tree, light a campfire, feed it | A log; a fire from 10 sticks; `You throw a stick on the fire.`; a digging stick crafted at the fire |
-| 7 | Found a settlement | Refused on a tile with a building; the totem pole answers with `settle.cgi`; `settle` founds Dunmoor |
+| 7 | Found a settlement | Refused on a tile with a building; the totem pole answers with `settle.cgi`; `settle` founds Dunmoor, with Ug its resident and leader |
 | 8 | Speak, whisper, emote, shout, give | Each heard by the other player; the shout heard from the next tile as `Someone nearby shouted`; markup shown as text |
 | 9 | Join, vote, leave and rejoin | The totem pole counts the population |
-| 10 | The ticks | `ap`, `hunger`, and three days of `day`, after which Ug leads |
+| 10 | The ticks | `ap`, `hunger`, and three days of `day`, after which Ug still leads |
 | 11 | Lead | The motto set; the settlement opened; a new player starts in it |
 | 12 | Hunt | A walk round the lake and the steep hills to a deer, chased as it flees and killed: meat, a pelt and warrior XP |
 | 13 | Knock a player out and revive them | Thyme refused while dazed; a poultice revives to 5 hp; thyme then heals 5 |
@@ -71,4 +71,4 @@ The first run, on 2026-11-29 at version 0.15.2-alpha, was by hand over HTTP; the
   `tools/mapimport/additions.tsv` adds 118 along its western edge, and stags now appear there.
 - **Animals need room.** A region gets no animals of a kind until it has 300 tiles of that kind's habitat (`PORTING.md` section 7), and then only a few a day.
 - **Tools and weapons break.** The stone used to make a hand axe can break, and so can the axe; the script carries spares.
-- Behaviour that looks wrong and is the original's, all in `PORTING.md` section 7 or the code's comments: the founder of a settlement is not a resident of it; an emote reads `You waves` to its author; the player knocked out is told of `their frags`; a player who is knocked out may still search; dropping an item the player does not hold answers `You drop .`.
+- Behaviour that looks wrong and is the original's, all in `PORTING.md` section 7 or the code's comments: an emote reads `You waves` to its author; the player knocked out is told of `their frags`; a player who is knocked out may still search; dropping an item the player does not hold answers `You drop .`.

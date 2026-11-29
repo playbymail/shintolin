@@ -30,16 +30,17 @@ func TestSettleJoinAndLeave(t *testing.T) {
 		`>Dun &lt;Moor&gt;</a>, `,
 		`established the settlement of Dun &lt;Moor&gt;`,
 		`totem pole here`,
-		`<input type="submit" value="Join Settlement" />`,
+		// The founder is a resident already.
+		`<input type="submit" value="Leave Settlement" />`,
 	)
-	wantNone(t, body, `value="Leave Settlement"`)
-
-	body = sc.act("join settlement")
-	wantAll(t, body, `<b>You pledge allegiance to Dun &lt;Moor&gt;.</b>`, `<input type="submit" value="Leave Settlement" />`)
 	wantNone(t, body, `value="Join Settlement"`)
 	wantAll(t, sc.act("join settlement"), `<b>You are already a resident of Dun &lt;Moor&gt;.</b>`)
 
 	body = sc.act("leave settlement")
 	wantAll(t, body, `<b>You are no longer a resident of Dun &lt;Moor&gt;.</b>`, `<input type="submit" value="Join Settlement" />`)
 	wantAll(t, sc.act("leave settlement"), `<b>You are not currently a member of any settlement.</b>`)
+
+	body = sc.act("join settlement")
+	wantAll(t, body, `<b>You pledge allegiance to Dun &lt;Moor&gt;.</b>`, `<input type="submit" value="Leave Settlement" />`)
+	wantNone(t, body, `value="Join Settlement"`)
 }
