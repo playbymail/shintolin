@@ -294,7 +294,7 @@ Each phase ends with something that runs.
    2. `say`, `chat`, `write`, and the chat page *(done)*
    3. `attack` (user, animal, building), `use` (heal, revive, feed), frags *(done)*
    4. `craft`, `build`, `repair`, `chop tree`, `quarry`, `add fuel` *(done)*
-   5. `dig`, `sow`, `water`, `harvest`, `fill`
+   5. `dig`, `sow`, `water`, `harvest`, `fill` *(done)*
    6. `settle`, `join settlement`, `leave settlement`, `vote`
    7. skills page: buy and sell
 
@@ -403,6 +403,11 @@ Fix (crashes, dead code, security):
   Every terrain with trees is listed (`thinned` in `actions_make.go`), and one that is not would be left as it is.
 - `Building#repair` had no multiplier for a building with more hp than its maximum, which a campfire fed at 30 hp has, and crashed the page that listed it.
   Such a building is repaired as a sound one is.
+- `sow` of an item that cannot be planted answered `You cannot plant #{item[:plural]}.`, in single quotes, so as written.
+  It names the item: `You cannot plant sticks.`
+  An item the data does not know crashed; it does nothing.
+- `water` gave a growing crop no upper limit; the `building_hp` column, an unsigned byte, stopped it at 255.
+  `game.MaxCrop` says so.
 
 Preserve and document (affects balance; change only on purpose):
 
@@ -494,6 +499,18 @@ Preserve and document (affects balance; change only on purpose):
 - `quarry` costs 4 AP and frees a boulder half the time, for 2.5 craft XP, the half going either way at random. The pick can break either way.
 - `add_fuel` asks only that the fire has 30 hp or less, so a fire can reach 31, one more than a campfire's maximum.
 - `chop_tree`, `quarry` and `add_fuel` look at the tile and not the floor, except that no tree is felled from indoors.
+- `dig` costs its 2 AP and pays its XP only when something is found; an empty hole is free.
+  The digging stick can break either way, and the outcome ends in a space: `You dig a hole, but find nothing of use. `
+- A crop lives on its tile: the terrain is the wheat field, `building_hp` is the size of the crop, and the tile's `hp` is how fertile the ground is (`tick_grow_fields` grows a crop by three times it).
+- `sow` wears the ground down by one, one time in five, and that is all.
+  It meant to turn ground with 1 hp or less into a dirt track (`This field has been overfarmed`), but tested `(0..1) === tile['hp']` against the string the database gave it, which is never true.
+  Ground with no hp is still sown; nothing grows on it.
+- `sow` leaves `$ACTOR sowed the field with wheat` whatever was sown (only wheat can be), pays no XP, and does not reset the size of the crop.
+- `water` that grows nothing wears the ground down by one: one pot in four on a small crop, most pots on a crop of 15 or more, and every pot in Autumn and Winter.
+  The outcome then ends in a space, and a damaged crop is `be be waterlogged`.
+- `harvest` of a field with no crop costs its AP, yields `0 measures of wheat` and clears the field. It pays no XP.
+  `You need an sickle or an axe`.
+- `dig`, `fill`, `sow`, `water` and `harvest` look at the tile and not the floor.
 
 Add to this list while porting; anything surprising in the Ruby goes here with a decision, instead of being quietly normalised.
 

@@ -372,7 +372,8 @@ func TestGameScreenInside(t *testing.T) {
 		`<option value="5,9:building">the hut</option>`,
 	)
 	// Og and the wolf are outside: out of sight and out of reach.
-	wantNone(t, body, "wolf", "Og", "person", `value="N`, `value="Say"`, "Standing here")
+	// The pieces are whole tags: the random csrf value can hold any letters.
+	wantNone(t, body, "wolf", ">Og<", "person", `value="N"`, `value="NW"`, `value="Say"`, "Standing here")
 	if n := strings.Count(body, `class="movebutton"`); n != 1 {
 		t.Errorf("%d move buttons inside, want 1", n)
 	}

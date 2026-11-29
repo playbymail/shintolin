@@ -86,12 +86,15 @@ var actions = map[string]actionFunc{
 	"craft": func(t *Turn, u *store.User, in Input) (string, error) {
 		return t.Craft(u, t.Data.Items.ID(in.Item))
 	},
+	"dig": func(t *Turn, u *store.User, _ Input) (string, error) { return t.Dig(u) },
 	"drop": func(t *Turn, u *store.User, in Input) (string, error) {
 		return t.Drop(u, t.Data.Items.ID(in.Item), in.Number)
 	},
+	"fill": func(t *Turn, u *store.User, _ Input) (string, error) { return t.Fill(u) },
 	"give": func(t *Turn, u *store.User, in Input) (string, error) {
 		return t.Give(u, in.Target, in.Number, t.Data.Items.ID(in.Item))
 	},
+	"harvest": func(t *Turn, u *store.User, _ Input) (string, error) { return t.Harvest(u) },
 	"move": func(t *Turn, u *store.User, in Input) (string, error) {
 		return t.Move(u, in.X, in.Y, in.Z)
 	},
@@ -101,12 +104,16 @@ var actions = map[string]actionFunc{
 		return t.Say(u, in.Text, in.Option, in.Target)
 	},
 	"search": func(t *Turn, u *store.User, _ Input) (string, error) { return t.Search(u) },
+	"sow": func(t *Turn, u *store.User, in Input) (string, error) {
+		return t.Sow(u, t.Data.Items.ID(in.Item))
+	},
 	"take": func(t *Turn, u *store.User, in Input) (string, error) {
 		return t.Take(u, in.Number, t.Data.Items.ID(in.Item))
 	},
 	"use": func(t *Turn, u *store.User, in Input) (string, error) {
 		return t.Use(u, in.Target, t.Data.Items.ID(in.Item))
 	},
+	"water": func(t *Turn, u *store.User, _ Input) (string, error) { return t.Water(u) },
 	"write": func(t *Turn, u *store.User, in Input) (string, error) { return t.Write(u, in.Text) },
 }
 
@@ -119,13 +126,18 @@ var offered = map[string]string{
 	"build":     ActBuild,
 	"chop tree": ActChopTree,
 	"craft":     ActCraft,
+	"dig":       ActDig,
 	"drop":      ActDrop,
+	"fill":      ActFill,
 	"give":      ActGive,
+	"harvest":   ActHarvest,
 	"quarry":    ActQuarry,
 	"say":       ActSpeak,
 	"search":    ActSearch,
+	"sow":       ActSow,
 	"take":      ActTake,
 	"use":       ActUse,
+	"water":     ActWater,
 	"write":     ActWrite,
 }
 
