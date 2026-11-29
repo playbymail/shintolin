@@ -54,8 +54,9 @@ This game provides examples of:
 * Invulnerable Knuckles
 * Level Grind:
   The cap keeps it mostly not too bad.
-  During the game's prime, there were special huts/longhouses designated for combat - People trained on each others.
-* Names to Run Away from Really Fast So there's this guy called Betrayal, and this other one called Berserkas...
+  During the game's prime, there were special huts/longhouses designated for combat - people trained on each other.
+* Names to Run Away from Really Fast:
+  So there's this guy called Betrayal, and this other one called Berserkas...
   (The names, incidentally, are the smallest reason to run away.)
 * Orphaned Series:
   The developer essentially said meh and left.
@@ -63,14 +64,14 @@ This game provides examples of:
   It then was adopted by two players learning programming.
 * Patchwork Map:
   Mostly averted.
-  However, there are some places which don't quite make sense — a river that splits in two and flows into a marsh next to mountain range — and places where the mapmaker just gave up and shoved a bunch of forest, hill and meadow together.
+  However, there are some places which don't quite make sense - a river that splits in two and flows into a marsh next to mountain range - and places where the mapmaker just gave up and shoved a bunch of forest, hill and meadow together.
   The islands play this quite straight.
 * Perpetually Static:
   Averted completely.
 * Ragtag Bunch of Misfits:
   The various in-character backgrounds people came up with: wow.
   Crafters and demons and vikings and wanderers and a leper and soldiers and...
-  some realistic, some from whatever game the player had come from, and some just odd.
+  Some realistic, some from whatever game the player had come from, and some just odd.
 * Random Number God:
   Averted.
   Maybe.
@@ -87,7 +88,7 @@ This game provides examples of:
   The players searched for somewhere else to hang out, and Shintolin was one of those places.
   The initially peaceful "Nexal Refuges", soon became the gigantic Nexal Empire, with a bit of Church Militant mixed in.
   When they realized Shintolin was heading down hill, they started the Totem Tour, completely annihilating several settlements.
-* Thriving Ghost Town And how.
+* Thriving Ghost Town And How:
   10 people is big, 20 is almost unheard of and definitely is at present.
 * Troll:
   Oh boy.
@@ -102,3 +103,4 @@ This game provides examples of:
   They serve no purpose at all.
 * You Cannot Kill an Idea:
   A slogan much favoured by anyone whose settlement has recently been destroyed.
+
