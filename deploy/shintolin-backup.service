@@ -9,6 +9,8 @@ User=shintolin
 Group=shintolin
 ExecStart=/opt/shintolin/backup.sh
 StateDirectory=shintolin
+# The same mode as shintolin.service gives it, or each run would reset it.
+StateDirectoryMode=0750
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
