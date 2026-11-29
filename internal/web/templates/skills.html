@@ -1,0 +1,30 @@
+<html>
+<head profile="http://www.w3.org/2005/10/profile">
+<meta charset="utf-8">
+<link rel="icon"
+      type="image/png"
+      href="images/favicon.ico">
+<title>Shintolin - Skills</title>
+<link rel="stylesheet" type="text/css" href="shintolin.css" />
+</head>
+<body>
+<h1>Skills</h1>
+<hr>
+<a class="buttonlink" href="game.cgi">Return</a>
+<hr>
+<b>{{.Outcome}}</b><br>{{$csrf := .CSRF}}{{range .Types}}
+<h2>Level {{.Level}} {{.Name}}</h2>
+You have {{.XP}} {{.Type}} experience points.<br>
+{{range .Rows}}<div style="padding:8px">{{.Indent}}<b class="{{.Class}}">{{.Name}}</b> - <i>{{.Desc}}</i>{{if .Button}}
+<form action="skills.cgi" method="post" style="display:inline" >
+	<input type="submit" value="{{.Button}}" />
+	<input type="hidden" name="action" value="{{.Action}}" />
+	<input type="hidden" name="csrf" value="{{$csrf}}" />
+	<input type="hidden" name="skill" value="{{.ID}}" />
+</form>
+{{end}}</div>
+{{end}}{{end}}
+<br><br>
+<a class="buttonlink" href="game.cgi">Return</a>
+</body>
+</html>

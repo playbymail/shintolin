@@ -225,7 +225,7 @@ As built in phase 4:
 - The form builders return view structs (`actionForm`, `selectBox`, `mapTile`), and `game.html` holds the markup.
   The map still reads each tile, its animals and its occupants one tile at a time, as `html_tile` did; the bounding-box queries are still to do.
 - The item and the target a player chose stay selected on the page that answers the request, as `$params` and `$target` did.
-- The Skills, Map and Rankings buttons link to pages that arrive in phases 5 and 7; until then they answer 404.
+- The Map and Rankings buttons link to pages that arrive in phase 7; until then they answer 404.
 
 ### 5.5 Sessions and limits
 
@@ -287,7 +287,7 @@ Each phase ends with something that runs.
    `game.cgi` rendering with the `refresh` action only: location, map, inventory, player stats, messages, action forms; plus `describe.go` and `clock.go`.
    *Done when:* a player sees the full game screen for their tile.
    `game.cgi` does no action but log out; any other shows the screen as `refresh` does, and phase 5 adds the dispatcher where the handler says so.
-5. **Actions.**
+5. **Actions.** *(Done.)*
    In dependency order, with tests for each batch:
 
    1. `move`, `search`, `drop`, `take`, `give` *(done)*
@@ -296,7 +296,7 @@ Each phase ends with something that runs.
    4. `craft`, `build`, `repair`, `chop tree`, `quarry`, `add fuel` *(done)*
    5. `dig`, `sow`, `water`, `harvest`, `fill` *(done)*
    6. `settle`, `join settlement`, `leave settlement`, `vote` *(done)*
-   7. skills page: buy and sell
+   7. skills page: buy and sell *(done)*
 
    *Done when:* every key in the action map has a handler and a test.
    The action map is `actions` in `internal/game/actions.go`; `Turn.Act` applies `can_act?`, runs the action and moves `lastaction`, and the `game.cgi` handler calls it for a POST only.
@@ -410,6 +410,12 @@ Fix (crashes, dead code, security):
   The name is trimmed and cut to the 32 characters of the text box on `settle.cgi` (`game.MaxSettlementName`), and one that is empty or has characters that cannot be shown is refused: `You must choose a name for your new community.`
 - `join` at a totem pole with no settlement, which is one in reach of a second, made the player a resident of nothing: `You pledge allegiance to .`
   Such a totem pole is no totem pole.
+- `skills.cgi` took its action from a query string, and with no login it acted on user `false`.
+  The page needs a session, and buying and selling are POSTs with the CSRF value.
+- `buy_skill` with a skill the data does not know crashed, and `sell_skill` of one named nothing: `You cannot sell  until`.
+  They do nothing.
+- `html_skill` set a skill in with `&nbsp` five times and a sixth with no semicolon.
+  All six have theirs.
 - `water` gave a growing crop no upper limit; the `building_hp` column, an unsigned byte, stopped it at 255.
   `game.MaxCrop` says so.
 
@@ -522,6 +528,12 @@ Preserve and document (affects balance; change only on purpose):
 - The founder of a settlement is not made a resident of it, and it has no leader until the day's tick finds one.
 - `join` and `leave` cost nothing. Neither touches the player's vote, and a leader who leaves is leader until the day's tick.
 - `leave` works anywhere, though the button is shown only at the totem pole of the player's own settlement.
+- The skills page is outside the game's limits: it does not count against the IP limit or move `lastaction`, and a player who is knocked out or out of AP may buy and sell.
+- A skill costs `(level + 2) * 30` XP of its type, where the level counts only the skills of that type; the limit of `Max_Level` (17) counts them all.
+- Selling a skill gives no XP back.
+  A player who does not have the skill is told to sell `all the skills that come after it` first.
+- The page offers Buy below the maximum level and Sell only at it, never both.
+  `sell_skill` itself sells at any level, so a forged form can; it gains nothing.
 - `vote` is not an action of `game.cgi`: `settlement.cgi` calls it, and `Turn.Vote` waits for that page (phase 7).
   A player may support themselves, and anyone whose account is in the same settlement, asleep or knocked out.
 
