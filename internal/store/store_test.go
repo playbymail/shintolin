@@ -66,7 +66,7 @@ func TestInitSchema(t *testing.T) {
 	}
 
 	want := []string{"accounts", "animals", "grid", "inventories", "ips", "messages",
-		"sessions", "settlements", "skills", "stockpiles", "users", "writings"}
+		"sessions", "settlements", "skills", "stockpiles", "ticks", "users", "writings"}
 	var got []string
 	err := s.View(t.Context(), func(tx *Tx) error {
 		if _, err := tx.UserByName("Ug"); err != nil {
@@ -1147,6 +1147,208 @@ func TestSetSettlementAndVote(t *testing.T) {
 		}
 		if err := tx.SetVote(999, a); !errors.Is(err, ErrNotFound) {
 			t.Errorf("SetVote of nobody: %v", err)
+		}
+		return nil
+	})
+}
+
+func TestTileQueries(t *testing.T) {
+	s := newStore(t)
+	update(t, s, func(tx *Tx) error {
+		for _, tile := range []Tile{
+			{X: 0, Y: 0, RegionID: 2, HP: 3, Terrain: 1},
+			{X: 1, Y: 0, RegionID: 2, HP: 3, Terrain: 91, BuildingHP: 40},
+			{X: 0, Y: 1, RegionID: 4, HP: 3, Terrain: 1, BuildingID: 5, BuildingHP: 9},
+			{X: 1, Y: 1, RegionID: 4, HP: 3, Terrain: 2, BuildingID: 5, BuildingHP: 1},
+		} {
+			if err := tx.SetTile(tile); err != nil {
+				return err
+			}
+		}
+		at := func(tiles []Tile, err error) [][2]int {
+			t.Helper()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got [][2]int
+			for _, tile := range tiles {
+				if !tile.Exists {
+					t.Errorf("tile %d,%d does not exist", tile.X, tile.Y)
+				}
+				got = append(got, [2]int{tile.X, tile.Y})
+			}
+			return got
+		}
+		for name, tc := range map[string]struct{ got, want [][2]int }{
+			"building 5": {at(tx.TilesWithBuilding(5)), [][2]int{{0, 1}, {1, 1}}},
+			"building 6": {at(tx.TilesWithBuilding(6)), nil},
+			"terrain 1":  {at(tx.TilesWithTerrain(1)), [][2]int{{0, 0}, {0, 1}}},
+			"terrain 91": {at(tx.TilesWithTerrain(91)), [][2]int{{1, 0}}},
+			"region 4":   {at(tx.TilesInRegion(4)), [][2]int{{0, 1}, {1, 1}}},
+			"region 3":   {at(tx.TilesInRegion(3)), nil},
+		} {
+			if !slices.Equal(tc.got, tc.want) {
+				t.Errorf("%s: %v, want %v", name, tc.got, tc.want)
+			}
+		}
+		return nil
+	})
+}
+
+func TestUsersForTicks(t *testing.T) {
+	s := newStore(t)
+	update(t, s, func(tx *Tx) error {
+		names := func(users []*User, err error) []string {
+			t.Helper()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, u := range users {
+				got = append(got, u.Name)
+			}
+			return got
+		}
+		day := 24 * time.Hour
+		fresh := addUser(t, tx, "Fresh")
+		rested := addUser(t, tx, "Rested") // full AP, last seen two days ago
+		tired := addUser(t, tx, "Tired")   // as long ago, but short of AP
+		over := addUser(t, tx, "Over")     // more AP than the maximum
+		gone := addUser(t, tx, "Gone")
+		old := addUser(t, tx, "Old")
+		for id, ago := range map[int]time.Duration{rested: 2 * day, tired: 2 * day, over: 2 * day, old: 6 * day} {
+			if err := tx.SetLastAction(id, now.Add(-ago)); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ChangeAP(tired, -1); err != nil {
+			return err
+		}
+		if err := tx.exec("UPDATE users SET ap_tenths = 1500 WHERE id = ?", over); err != nil {
+			return err
+		}
+		if err := tx.SetActive(gone, false); err != nil {
+			return err
+		}
+		_ = fresh
+
+		if got, want := names(tx.ActiveUsers()), []string{"Fresh", "Rested", "Tired", "Over", "Old"}; !slices.Equal(got, want) {
+			t.Errorf("ActiveUsers = %v, want %v", got, want)
+		}
+		got := names(tx.UsersInPlay(data.MaxAP*10, now.Add(-day)))
+		if want := []string{"Fresh", "Tired", "Over"}; !slices.Equal(got, want) {
+			t.Errorf("UsersInPlay = %v, want %v", got, want)
+		}
+
+		if err := tx.DeactivateIdle(now.Add(-5 * day)); err != nil {
+			return err
+		}
+		if got, want := names(tx.ActiveUsers()), []string{"Fresh", "Rested", "Tired", "Over"}; !slices.Equal(got, want) {
+			t.Errorf("ActiveUsers after DeactivateIdle = %v, want %v", got, want)
+		}
+		return nil
+	})
+}
+
+func TestAllInventoriesAndStockpiles(t *testing.T) {
+	s := newStore(t)
+	update(t, s, func(tx *Tx) error {
+		ug, og := addUser(t, tx, "Ug"), addUser(t, tx, "Og")
+		for _, c := range []struct{ user, item, n int }{{og, 18, 2}, {ug, 21, 5}, {ug, 1, 3}, {ug, 15, 4}, {ug, 15, -4}} {
+			if _, err := tx.ChangeInventory(c.user, c.item, c.n); err != nil {
+				return err
+			}
+		}
+		for _, c := range []struct{ x, y, item, n int }{{5, 9, 21, 7}, {4, 9, 1, 1}, {5, 8, 18, 6}, {5, 8, 1, 2}, {5, 8, 1, -2}} {
+			if _, err := tx.ChangeStockpile(c.x, c.y, c.item, c.n); err != nil {
+				return err
+			}
+		}
+		invs, err := tx.AllInventories()
+		if err != nil {
+			return err
+		}
+		// Rows that have come down to nothing are left out.
+		wantInvs := []Holding{
+			{ug, ItemAmount{1, 3}}, {ug, ItemAmount{21, 5}}, {og, ItemAmount{18, 2}},
+		}
+		if !slices.Equal(invs, wantInvs) {
+			t.Errorf("AllInventories = %v, want %v", invs, wantInvs)
+		}
+		piles, err := tx.AllStockpiles()
+		if err != nil {
+			return err
+		}
+		wantPiles := []Pile{
+			{5, 8, ItemAmount{18, 6}}, {4, 9, ItemAmount{1, 1}}, {5, 9, ItemAmount{21, 7}},
+		}
+		if !slices.Equal(piles, wantPiles) {
+			t.Errorf("AllStockpiles = %v, want %v", piles, wantPiles)
+		}
+		return nil
+	})
+}
+
+func TestCountSupporters(t *testing.T) {
+	s := newStore(t)
+	update(t, s, func(tx *Tx) error {
+		home, err := tx.CreateSettlement("Dunmoor", 0, 0, now)
+		if err != nil {
+			return err
+		}
+		ids := map[string]int{}
+		for _, name := range []string{"Ug", "Og", "Ig", "Dazed", "Gone", "Stranger"} {
+			ids[name] = addUser(t, tx, name)
+			at := home
+			if name == "Stranger" {
+				at = home + 1
+			}
+			if err := tx.SetSettlement(ids[name], at); err != nil {
+				return err
+			}
+			if err := tx.SetVote(ids[name], ids["Ug"]); err != nil {
+				return err
+			}
+		}
+		if err := tx.SetVote(ids["Ig"], ids["Og"]); err != nil {
+			return err
+		}
+		if err := tx.SetHP(ids["Dazed"], 0); err != nil {
+			return err
+		}
+		if err := tx.SetActive(ids["Gone"], false); err != nil {
+			return err
+		}
+		// Ug and Og support Ug; Dazed, Gone and the stranger do not count.
+		for name, want := range map[string]int{"Ug": 2, "Og": 1, "Ig": 0} {
+			if got, err := tx.CountSupporters(home, ids[name]); err != nil || got != want {
+				t.Errorf("CountSupporters(%s) = %d, %v; want %d", name, got, err, want)
+			}
+		}
+		if got, err := tx.CountSupporters(home+1, ids["Ug"]); err != nil || got != 1 {
+			t.Errorf("CountSupporters in the other settlement = %d, %v; want 1", got, err)
+		}
+		return nil
+	})
+}
+
+func TestTickLastRun(t *testing.T) {
+	s := newStore(t)
+	update(t, s, func(tx *Tx) error {
+		if _, ok, err := tx.TickLastRun("ap"); err != nil || ok {
+			t.Errorf("TickLastRun in a new database: ok %v, err %v", ok, err)
+		}
+		// The epoch is a boundary like any other, and is not "never".
+		for _, when := range []time.Time{time.Unix(0, 0), now, now.Add(time.Hour)} {
+			if err := tx.SetTickLastRun("ap", when); err != nil {
+				return err
+			}
+			if got, ok, err := tx.TickLastRun("ap"); err != nil || !ok || !got.Equal(when) {
+				t.Errorf("TickLastRun = %v, %v, %v; want %v", got, ok, err, when)
+			}
+		}
+		if _, ok, err := tx.TickLastRun("day"); err != nil || ok {
+			t.Errorf("TickLastRun(day): ok %v, err %v", ok, err)
 		}
 		return nil
 	})

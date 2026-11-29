@@ -117,3 +117,51 @@ func (tx *Tx) StockpileAmount(x, y, itemID int) (int, error) {
 		"SELECT amount FROM stockpiles WHERE x = ? AND y = ? AND item_id = ?", x, y, itemID)
 	return n, err
 }
+
+// Holding is a row of inventories: some of one item carried by one user.
+type Holding struct {
+	UserID int
+	ItemAmount
+}
+
+// Pile is a row of stockpiles: some of one item lying on one tile.
+type Pile struct {
+	X, Y int
+	ItemAmount
+}
+
+// AllInventories returns every item every user carries, ordered by user
+// and then item. Rows with none of the item are left out.
+//
+// Ruby: mysql_select_all('inventories') in tick_rot_food.
+func (tx *Tx) AllInventories() ([]Holding, error) {
+	var all []Holding
+	err := tx.query(`SELECT user_id, item_id, amount FROM inventories
+		WHERE amount > 0 ORDER BY user_id, item_id`,
+		func(stmt *sqlite.Stmt) error {
+			all = append(all, Holding{
+				UserID:     stmt.ColumnInt(0),
+				ItemAmount: ItemAmount{ItemID: stmt.ColumnInt(1), Amount: stmt.ColumnInt(2)},
+			})
+			return nil
+		})
+	return all, err
+}
+
+// AllStockpiles returns every item on every tile, ordered by y, x and then
+// item. Rows with none of the item are left out.
+//
+// Ruby: mysql_select_all('stockpiles') in tick_rot_food.
+func (tx *Tx) AllStockpiles() ([]Pile, error) {
+	var all []Pile
+	err := tx.query(`SELECT x, y, item_id, amount FROM stockpiles
+		WHERE amount > 0 ORDER BY y, x, item_id`,
+		func(stmt *sqlite.Stmt) error {
+			all = append(all, Pile{
+				X: stmt.ColumnInt(0), Y: stmt.ColumnInt(1),
+				ItemAmount: ItemAmount{ItemID: stmt.ColumnInt(2), Amount: stmt.ColumnInt(3)},
+			})
+			return nil
+		})
+	return all, err
+}

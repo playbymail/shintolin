@@ -183,7 +183,7 @@ The code leans on that through globals (`$user`, `$target`, `$params`, `$ip_hits
 
 - Translate `dbtemplate.sql` to `schema.sql`, embedded and applied by `initdb`.
   Done: `internal/store/schema.sql`, whose header lists every difference from the template.
-  `sessions`, `ticks` and `users.is_admin` are not in it yet; they arrive with the phases that use them (3 and 6).
+  `sessions` arrived with phase 3 and `ticks` with phase 6; `users.is_admin` is not in it yet, and arrives with phase 7.
 - All access is inside `Store.View` (a read snapshot) or `Store.Update` (one writer at a time), which is the game-wide mutex of 5.2.
   Query methods hang off the `*store.Tx` those pass in.
   Add what the code already assumes: primary keys on `grid (x, y)`, `inventories (user_id, item_id)`, `stockpiles (x, y, item_id)`; a unique index on `users.name`; `ips.ip` wide enough for IPv6 (currently 14 characters).
@@ -200,6 +200,7 @@ The code leans on that through globals (`$user`, `$target`, `$params`, `$ip_hits
   Do the clamping explicitly in the store methods.
 - `messages` is never pruned.
   Add a daily delete of non-chat messages older than a few days as a new, optional tick.
+  Phase 6 ported the ticks of the original and did not add this one.
 
 ### 5.4 HTML
 
@@ -266,6 +267,21 @@ Record each group's last run in a `ticks` table so a restart neither repeats a t
 Several ticks select a whole table and issue one statement per row (`restore_search`, `terrain_transitions`, `rot_food`, `move_animals`).
 Inside a single transaction that is fast enough; do not restructure them until they are ported and tested.
 
+As built in phase 6:
+
+- The ticks are methods on `game.Turn` in `internal/game/ticks.go` (`TickRestoreAP`, `TickHunger`, ...), and `Turn.Tick` runs one group (`game.TickAP`, `TickHunger`, `TickDay`) in the order above.
+  There are thirteen of them, not twelve: the table above lists them all.
+- `game.Scheduler` (`internal/game/scheduler.go`) is the goroutine. `serve` starts it and waits for it before closing the database.
+  It wakes every hour, since every boundary falls on the hour, and runs each group that is due in a transaction of its own, so a group that fails rolls back alone, is logged, and is tried again at the next hour.
+- The `ticks` table has one row per group: the boundary it last ran for.
+  A group is due when the latest boundary is later than that. However long the server was down, a group runs once when it comes back.
+- A database with no row for a group is taken to be up to date: the present boundary is recorded and nothing runs.
+  So a new world does not start with a day's storms and a hunger tick.
+- A tick that runs late runs with the time it actually is: the season, the 24 hours of `tick_hunger` and the five days of `tick_inactive` are all counted from then.
+- `shintolin tick <ap|hunger|day>` runs a group at once, due or not, and records it as the run for the latest boundary, so a server that is running does not make that boundary up again.
+- The ticks print nothing; the Ruby `puts` lines were for cron's mail. The scheduler logs each group it runs.
+- Whole tables are read in a fixed order (tiles by `y` then `x`, the rest by id) so a seed gives the same world.
+
 ## 6. Phases
 
 Each phase ends with something that runs.
@@ -300,7 +316,7 @@ Each phase ends with something that runs.
 
    *Done when:* every key in the action map has a handler and a test.
    The action map is `actions` in `internal/game/actions.go`; `Turn.Act` applies `can_act?`, runs the action and moves `lastaction`, and the `game.cgi` handler calls it for a POST only.
-6. **Ticks.**
+6. **Ticks.** *(Done.)*
    All twelve, the scheduler, the `tick` subcommand.
    *Done when:* each tick has a test with a fixed clock and seed, and the scheduler test covers a restart across a boundary.
 7. **Remaining pages.**
@@ -418,6 +434,10 @@ Fix (crashes, dead code, security):
   All six have theirs.
 - `water` gave a growing crop no upper limit; the `building_hp` column, an unsigned byte, stopped it at 255.
   `game.MaxCrop` says so.
+- `tick_move_animals` crashed on an animal of a kind the data does not know, and `tick_damage_buildings` on such a building, which ended the whole cron script.
+  The animal stays where it is and the storm passes the building by.
+- Cron kept no record of what it had run, so a tick due while the machine was down was lost.
+  The `ticks` table records each group's last run, and a group that was missed runs once on startup (5.6).
 
 Preserve and document (affects balance; change only on purpose):
 
@@ -536,6 +556,21 @@ Preserve and document (affects balance; change only on purpose):
   `sell_skill` itself sells at any level, so a forged form can; it gains nothing.
 - `vote` is not an action of `game.cgi`: `settlement.cgi` calls it, and `Turn.Vote` waits for that page (phase 7).
   A player may support themselves, and anyone whose account is in the same settlement, asleep or knocked out.
+- `tick_hunger` reaches the active players who have acted in the last 24 hours or whose AP is not exactly 100; a player asleep at full AP does not get hungry.
+- A player with no hunger left eats one piece of the first food they carry, in id order, and that only keeps the damage off: their hunger stays at 0, so they eat again eight hours later.
+  A noobcake is not food to the tick.
+- Starving costs 3 hp and 2 max hp. It can take a player to 0 hp, which is not counted as a death, and leaves hp above a max hp that has fallen below it.
+  A max hp already under 25 is raised to 25 and reported as `lost <b>-5 max hp</b>`.
+- `tick_restore_search` would turn a dirt track into grassland with 1 hp, but a dirt track's `restore_odds` are 0, so it never does.
+  Tracks grow over through `tick_terrain_transitions`, 20 times in 100 each day, and keep the hp they had.
+- `tick_campfires` removes a fire that has burned out without `destroy_building`: nothing says it `was destroyed`, and what was written on it stays on the tile for the next building there to show.
+- `tick_grow_fields` grows a crop to 200 at most, and cuts one that was watered past 200 back to it.
+  A crop that dies in Winter becomes an empty field with the size of the crop still in `building_hp`.
+- `tick_change_leader` gives a tie to the resident with the lowest id. Only an active resident can lead, a supporter who is knocked out or inactive does not count, and with no supporters at all the settlement has no leader.
+- `tick_damage_buildings` sends a storm across a region one day in ten. Each building takes `rand(15) - 5` damage if that is more than nothing, a totem pole excepted, and one with no more hp than that is destroyed.
+  A building that falls gets the storm's message as well as its own.
+- `tick_spawn_animals` never looks at how many animals a region already has; only hunters keep the numbers down.
+- `tick_inactive` goes by `lastaction` alone, which the skills page and the chat page do not move.
 
 Add to this list while porting; anything surprising in the Ruby goes here with a decision, instead of being quietly normalised.
 

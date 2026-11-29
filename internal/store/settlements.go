@@ -166,6 +166,18 @@ func (tx *Tx) InhabitantIDs(settlementID int) ([]int, error) {
 	return ids, err
 }
 
+// CountSupporters returns how many members of a settlement support a
+// player as its leader. A supporter who is knocked out or inactive does not
+// count.
+//
+// Ruby: User#supporters.
+func (tx *Tx) CountSupporters(settlementID, candidateID int) (int, error) {
+	n, _, err := tx.queryInt(`SELECT COUNT(*) FROM accounts JOIN users ON users.id = accounts.id
+		WHERE accounts.settlement_id = ? AND accounts.vote = ?
+		AND users.hp > 0 AND users.active = 1`, settlementID, candidateID)
+	return n, err
+}
+
 // CountSettlements returns the number of settlements.
 //
 // Ruby: the second COUNT(*) query in index.cgi.

@@ -22,6 +22,8 @@
 --   * The MySQL enums are text columns with CHECK constraints.
 --   * sessions is new. The original kept the user id and the MD5 of the
 --     password in a cookie; see PORTING.md section 5.5.
+--   * ticks is new. The original was driven by cron and kept no record of what
+--     had run; see PORTING.md section 5.6.
 --   * Unsigned columns have CHECK (... >= 0). MySQL clamped a negative value
 --     to zero without complaint; the store methods clamp explicitly, and the
 --     constraint turns a missed clamp into an error instead of bad data.
@@ -179,3 +181,10 @@ CREATE TABLE IF NOT EXISTS sessions (
 ) STRICT, WITHOUT ROWID;
 
 CREATE INDEX IF NOT EXISTS sessions_expires ON sessions (expires);
+
+-- When each group of ticks last ran: the boundary it ran for, so a restart
+-- neither repeats a tick nor skips one.
+CREATE TABLE IF NOT EXISTS ticks (
+    name     TEXT    PRIMARY KEY,
+    last_run INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;

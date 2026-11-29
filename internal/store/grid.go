@@ -81,17 +81,47 @@ func (tx *Tx) TilesInRect(x0, y0, x1, y1 int) ([]Tile, error) {
 	return tiles, err
 }
 
+// tiles runs a query that selects tiles.
+func (tx *Tx) tiles(query string, args ...any) ([]Tile, error) {
+	var tiles []Tile
+	err := tx.query(query, func(stmt *sqlite.Stmt) error {
+		tiles = append(tiles, scanTile(stmt))
+		return nil
+	}, args...)
+	return tiles, err
+}
+
 // AllTiles returns every tile that has a row, ordered by y and then x.
 //
 // Ruby: mysql_select_all('grid') in the daily ticks.
 func (tx *Tx) AllTiles() ([]Tile, error) {
-	var tiles []Tile
-	err := tx.query("SELECT "+tileColumns+" FROM grid ORDER BY y, x",
-		func(stmt *sqlite.Stmt) error {
-			tiles = append(tiles, scanTile(stmt))
-			return nil
-		})
-	return tiles, err
+	return tx.tiles("SELECT " + tileColumns + " FROM grid ORDER BY y, x")
+}
+
+// TilesWithBuilding returns the tiles that have the given building, ordered
+// by y and then x.
+//
+// Ruby: mysql_select('grid', {'building_id'=>5}) in tick_campfires.
+func (tx *Tx) TilesWithBuilding(buildingID int) ([]Tile, error) {
+	return tx.tiles("SELECT "+tileColumns+" FROM grid WHERE building_id = ? ORDER BY y, x", buildingID)
+}
+
+// TilesWithTerrain returns the tiles of the given terrain, ordered by y and
+// then x.
+//
+// Ruby: mysql_select('grid', {'terrain'=>91}) in tick_grow_fields.
+func (tx *Tx) TilesWithTerrain(terrainID int) ([]Tile, error) {
+	return tx.tiles("SELECT "+tileColumns+" FROM grid WHERE terrain = ? ORDER BY y, x", terrainID)
+}
+
+// TilesInRegion returns the tiles of a region that have rows, ordered by y
+// and then x.
+//
+// Ruby: the mysql_select('grid', {'region_id'=>...}) calls in
+// tick_spawn_animals and tick_damage_buildings. Those also chose by terrain
+// or by building in the query; the caller does that here.
+func (tx *Tx) TilesInRegion(regionID int) ([]Tile, error) {
+	return tx.tiles("SELECT "+tileColumns+" FROM grid WHERE region_id = ? ORDER BY y, x", regionID)
 }
 
 // SetTile writes the whole of a tile, creating its row if there is none.

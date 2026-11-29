@@ -5,6 +5,7 @@
 //
 //	shintolin -env <environment> [serve [-addr host:port] [-db path] [-trust-proxy]]
 //	shintolin -env <environment> initdb [-db path]
+//	shintolin -env <environment> tick [-db path] <ap|hunger|day>
 //	shintolin version
 package main
 
@@ -19,7 +20,9 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"strconv"
+	"sync"
 	"syscall"
 	"time"
 
@@ -27,6 +30,7 @@ import (
 	"github.com/playbymail/shintolin/internal/cerrs"
 	"github.com/playbymail/shintolin/internal/data"
 	"github.com/playbymail/shintolin/internal/dotenv"
+	"github.com/playbymail/shintolin/internal/game"
 	"github.com/playbymail/shintolin/internal/store"
 	"github.com/playbymail/shintolin/internal/web"
 )
@@ -58,6 +62,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintln(stderr, "\ncommands:")
 		fmt.Fprintln(stderr, "  serve      run the web server (the default)")
 		fmt.Fprintln(stderr, "  initdb     create the database tables")
+		fmt.Fprintln(stderr, "  tick       run one group of ticks now: ap, hunger or day")
 		fmt.Fprintln(stderr, "  version    print the version")
 		fmt.Fprintln(stderr, "\nflags:")
 		global.PrintDefaults()
@@ -89,6 +94,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			return fmt.Errorf("-env %q: %w", *env, err)
 		}
 		return initDB(ctx, rest, stdout, stderr)
+	case "tick":
+		if err := dotenv.Load(*env); err != nil {
+			return fmt.Errorf("-env %q: %w", *env, err)
+		}
+		return tick(ctx, rest, stdout, stderr)
 	default:
 		return fmt.Errorf("%q: %w", command, ErrUnknownCommand)
 	}
@@ -135,7 +145,7 @@ func parseServeFlags(args []string, stderr io.Writer) (serveConfig, error) {
 	return cfg, nil
 }
 
-// dbFlag defines the -db flag, which serve and initdb share.
+// dbFlag defines the -db flag, which serve, initdb and tick share.
 func dbFlag(fs *flag.FlagSet, db *string) {
 	fs.StringVar(db, "db", cmp.Or(os.Getenv("SHINTOLIN_DATABASE"), "shintolin.db"),
 		"database file (default from $SHINTOLIN_DATABASE)")
@@ -176,7 +186,53 @@ func initDB(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 	return err
 }
 
-// serve runs the web server until ctx is cancelled, then shuts it down.
+// tick runs one group of ticks by hand, as the server does when the group
+// falls due, and records it as run. A server that is running at the time
+// does not then run the group again for the same boundary.
+//
+// Ruby: running crons-ap.rb, crons-hunger.rb or crons-day.rb.
+func tick(ctx context.Context, args []string, stdout, stderr io.Writer) (err error) {
+	var db string
+	fs := flag.NewFlagSet("shintolin tick", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() {
+		fmt.Fprintln(stderr, "usage: shintolin -env <environment> tick [flags] <ap|hunger|day>")
+		fs.PrintDefaults()
+	}
+	dbFlag(fs, &db)
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		return fmt.Errorf("tick: want one group, ap, hunger or day: %w", game.ErrUnknownTickGroup)
+	}
+	group := game.TickGroup(fs.Arg(0))
+	if !slices.Contains(game.TickGroups, group) {
+		return fmt.Errorf("tick %q: %w", fs.Arg(0), game.ErrUnknownTickGroup)
+	}
+
+	d, err := data.Load()
+	if err != nil {
+		return err
+	}
+	st, err := store.Open(db)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, st.Close()) }()
+	if err := st.InitSchema(ctx); err != nil {
+		return err
+	}
+	sched := &game.Scheduler{Store: st, Data: d}
+	if err := sched.RunGroup(ctx, group); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(stdout, "ran the %s ticks in %s\n", group, db)
+	return err
+}
+
+// serve runs the web server and the ticks until ctx is cancelled, then
+// shuts them down.
 func serve(ctx context.Context, env string, args []string, stderr io.Writer) (err error) {
 	cfg, err := parseServeFlags(args, stderr)
 	if err != nil {
@@ -201,9 +257,11 @@ func serve(ctx context.Context, env string, args []string, stderr io.Writer) (er
 		return err
 	}
 
+	rnd := game.NewRandomRand()
 	handler, err := web.NewHandler(web.Config{
 		Store:      st,
 		Data:       d,
+		Rand:       rnd,
 		TrustProxy: cfg.trustProxy,
 		Links: web.Links{
 			Forum:  os.Getenv("SHINTOLIN_FORUM_URL"),
@@ -228,6 +286,17 @@ func serve(ctx context.Context, env string, args []string, stderr io.Writer) (er
 	fmt.Fprintf(stderr, "shintolin %s: env %s, database %s, trust-proxy %t\n",
 		shintolin.Version().String(), env, cfg.db, cfg.trustProxy)
 	fmt.Fprintf(stderr, "listening on http://%s\n", ln.Addr())
+
+	// The ticks run beside the server, as cron ran them beside the CGI
+	// scripts. They stop with ctx, and the database is not closed until
+	// the one in hand has finished.
+	tickCtx, stopTicks := context.WithCancel(ctx)
+	var ticks sync.WaitGroup
+	ticks.Go(func() { (&game.Scheduler{Store: st, Data: d, Rand: rnd}).Run(tickCtx) })
+	defer func() {
+		stopTicks()
+		ticks.Wait()
+	}()
 
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.Serve(ln) }()

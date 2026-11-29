@@ -82,3 +82,17 @@ func (r *Rand) Select(chances []float64, denom float64) (index int, ok bool) {
 	}
 	return 0, false
 }
+
+// Binomial returns how many of a number of trials succeed, when each
+// succeeds with the given probability.
+//
+// Ruby: Math.binomial, which also rolled once for each trial.
+func (r *Rand) Binomial(trials int, probability float64) int {
+	successes := 0
+	for range trials {
+		if r.Float64() < probability {
+			successes++
+		}
+	}
+	return successes
+}

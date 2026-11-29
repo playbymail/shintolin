@@ -17,6 +17,7 @@ import (
 
 	"github.com/playbymail/shintolin"
 	"github.com/playbymail/shintolin/internal/dotenv"
+	"github.com/playbymail/shintolin/internal/game"
 	"github.com/playbymail/shintolin/internal/store"
 )
 
@@ -232,4 +233,52 @@ func TestInitDBErrors(t *testing.T) {
 			t.Error("initdb succeeded in a directory that does not exist")
 		}
 	})
+}
+
+func TestTick(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "game.db")
+	// tick makes the tables it needs, so it works on a new file too.
+	for _, group := range []string{"ap", "hunger", "day"} {
+		var stdout bytes.Buffer
+		before := time.Now()
+		if err := run(t.Context(), []string{"-env", "test", "tick", "-db", db, group}, &stdout, io.Discard); err != nil {
+			t.Fatalf("tick %s: %v", group, err)
+		}
+		if got, want := stdout.String(), "ran the "+group+" ticks in "+db+"\n"; got != want {
+			t.Errorf("stdout = %q, want %q", got, want)
+		}
+		st, err := store.Open(db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = st.Update(t.Context(), func(tx *store.Tx) error {
+			last, ok, err := tx.TickLastRun(group)
+			if err != nil {
+				return err
+			}
+			if !ok || last.After(before) || before.Sub(last) > 24*time.Hour {
+				t.Errorf("%s last ran %v, %v", group, last, ok)
+			}
+			return nil
+		})
+		if err := errors.Join(err, st.Close()); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestTickErrors(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "game.db")
+	for name, args := range map[string][]string{
+		"no group":      {"-env", "test", "tick", "-db", db},
+		"unknown group": {"-env", "test", "tick", "-db", db, "week"},
+		"two groups":    {"-env", "test", "tick", "-db", db, "ap", "day"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := run(t.Context(), args, io.Discard, io.Discard)
+			if !errors.Is(err, game.ErrUnknownTickGroup) {
+				t.Errorf("err = %v, want ErrUnknownTickGroup", err)
+			}
+		})
+	}
 }

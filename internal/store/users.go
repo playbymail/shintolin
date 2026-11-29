@@ -151,20 +151,50 @@ func (tx *Tx) UserByName(name string) (*User, error) {
 	return tx.oneUser("SELECT "+userColumns+" FROM users WHERE name = ?", name)
 }
 
+// users runs a query that selects users.
+func (tx *Tx) users(query string, args ...any) ([]*User, error) {
+	var users []*User
+	err := tx.query(query, func(stmt *sqlite.Stmt) error {
+		users = append(users, scanUser(stmt))
+		return nil
+	}, args...)
+	return users, err
+}
+
 // UsersAt returns the active users on a tile and floor, in id order.
 //
 // Ruby: the mysql_select('users', {x, y, z, active}) calls in
 // describe_occupants and html_forms. Those left out the viewer with a NOT
 // clause; the caller does that here.
 func (tx *Tx) UsersAt(x, y, z int) ([]*User, error) {
-	var users []*User
-	err := tx.query("SELECT "+userColumns+` FROM users
-		WHERE x = ? AND y = ? AND z = ? AND active = 1 ORDER BY id`,
-		func(stmt *sqlite.Stmt) error {
-			users = append(users, scanUser(stmt))
-			return nil
-		}, x, y, z)
-	return users, err
+	return tx.users("SELECT "+userColumns+` FROM users
+		WHERE x = ? AND y = ? AND z = ? AND active = 1 ORDER BY id`, x, y, z)
+}
+
+// ActiveUsers returns every active user, in id order.
+//
+// Ruby: mysql_select('users', {'active'=>1}) in tick_restore_ap.
+func (tx *Tx) ActiveUsers() ([]*User, error) {
+	return tx.users("SELECT " + userColumns + " FROM users WHERE active = 1 ORDER BY id")
+}
+
+// UsersInPlay returns the active users whose AP is not exactly fullAPTenths
+// or who have acted since the given time, in id order. They are the ones
+// who get hungry.
+//
+// Ruby: the query in tick_hunger.
+func (tx *Tx) UsersInPlay(fullAPTenths int, since time.Time) ([]*User, error) {
+	return tx.users("SELECT "+userColumns+` FROM users
+		WHERE active = 1 AND (ap_tenths <> ? OR lastaction > ?) ORDER BY id`,
+		fullAPTenths, unix(since))
+}
+
+// DeactivateIdle marks as inactive every user who has not acted since the
+// given time.
+//
+// Ruby: tick_inactive.
+func (tx *Tx) DeactivateIdle(since time.Time) error {
+	return tx.exec("UPDATE users SET active = 0 WHERE lastaction < ?", unix(since))
 }
 
 // AccountByID returns the account with the given id, or ErrNotFound.

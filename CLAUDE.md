@@ -15,8 +15,10 @@ Shintolin is a 2010 browser-based Stone Age multiplayer game, written as Ruby 1.
 It is being ported to a single Go binary (`github.com/playbymail/shintolin`).
 The repository currently holds both: the complete original Ruby at the root, and the first pieces of the Go port.
 
-Phases 1 (the skeleton), 2 (data and schema), 3 (accounts) and 4 (the read-only game view) of `PORTING.md` are done; phase 5 (the actions) is done too, in batches 1 (`move`, `search`, `drop`, `take`, `give`), 2 (`say`, `chat`, `write`, the chat page), 3 (`attack`, `use`, frags), 4 (`craft`, `build`, `repair`, `chop tree`, `quarry`, `add fuel`), 5 (`dig`, `sow`, `water`, `harvest`, `fill`), 6 (`settle`, `join settlement`, `leave settlement`, `vote`), and 7 (the skills page, in `internal/game/skills.go` and `internal/web/skills.go`).
-`cmd/shintolin` has the `serve` (the default), `initdb` and `version` subcommands.
+Phases 1 (the skeleton), 2 (data and schema), 3 (accounts), 4 (the read-only game view) and 6 (the ticks) of `PORTING.md` are done; phase 5 (the actions) is done too, in batches 1 (`move`, `search`, `drop`, `take`, `give`), 2 (`say`, `chat`, `write`, the chat page), 3 (`attack`, `use`, frags), 4 (`craft`, `build`, `repair`, `chop tree`, `quarry`, `add fuel`), 5 (`dig`, `sow`, `water`, `harvest`, `fill`), 6 (`settle`, `join settlement`, `leave settlement`, `vote`), and 7 (the skills page, in `internal/game/skills.go` and `internal/web/skills.go`).
+`cmd/shintolin` has the `serve` (the default), `initdb`, `tick` and `version` subcommands.
+`serve` also runs the ticks: `game.Scheduler` (`internal/game/scheduler.go`) wakes on the hour and runs each group that is due, recording it in the `ticks` table.
+The ticks themselves are the `Tick*` methods on `game.Turn` in `internal/game/ticks.go`, in three groups: `ap` (hourly), `hunger` (eight-hourly) and `day`.
 `internal/web` serves `/healthz`, the embedded static files, the home page (`/`, `/index.cgi`), `POST /signup.cgi`, `/chat.cgi` (the chat page), `/skills.cgi` (buying and selling skills), and `/game.cgi`, which handles login and logout, shows the game screen, and performs the actions ported so far.
 `internal/game` has signup, the random source, the IP limit, the clock (`clock.go`), the read-only rules (`rules.go`) the text and links (`describe.go`), and the actions (`actions*.go`): `Turn.Act` looks the posted action up in the `actions` map, and an action that is not there yet does nothing.
 The rules are methods on `game.Turn`, which carries the transaction, the data, the clock, the random source and the viewer for one request.
@@ -35,6 +37,7 @@ go test ./...
 go test ./internal/dotenv -run TestName      # a single test
 go run ./cmd/shintolin -env agent            # serve; always -env agent
 go run ./cmd/shintolin -env agent initdb     # create the tables; safe to repeat
+go run ./cmd/shintolin -env agent tick day   # run a group of ticks now: ap, hunger or day
 ```
 
 Both checks must pass before committing any change to Go code, `go.mod` or `go.sum`, and such a commit must also bump `version.go`.
@@ -83,6 +86,7 @@ Conventions to keep while porting:
 - Refer to static data by key (`d.Items.Key("log")`), never by a literal id.
   If the Ruby used a literal id, add the pair to `pinned` in `internal/data/validate.go`.
 - Functions in `internal/game` that return HTML say so in their doc comments and escape player-supplied text; the body of a stored message is HTML already, so an action must escape player text before storing it (`PORTING.md` section 5.4).
+- Tick tests move the turn's clock (`w.Now`, `w.season`) and scheduler tests use `newSchedWorld` in `internal/game/scheduler_test.go`; neither sleeps.
 - Game tests that need a database use `inWorld` in `internal/game/describe_test.go`; game screen tests use `newScene` in `internal/web/game_test.go`.
 - Handler tests build a site with `newSite` in `internal/web/accounts_test.go`: a temporary database, a clock the test moves, and a seeded random source.
 - Every POST from a logged-in browser must carry the session's `csrf` field; add it to each new form.

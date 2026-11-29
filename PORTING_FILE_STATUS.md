@@ -4,10 +4,10 @@
 | ./.htaccess                                             | pending (phase 7): the `*.php` redirect to `/`; deleted at cutover |
 | ./admin.cgi                                             | pending (phase 7): becomes `shintolin admin grant-ap` |
 | ./chat.cgi                                              | ported (phase 5, batch 2): `internal/web/chat.go`, `templates/chat.html` |
-| ./cronjobs                                              | pending (phase 6): replaced by the scheduler inside the server |
-| ./crons-ap.rb                                           | pending (phase 6): the hourly tick group |
-| ./crons-day.rb                                          | pending (phase 6): the daily tick group |
-| ./crons-hunger.rb                                       | pending (phase 6): the eight-hourly tick group |
+| ./cronjobs                                              | ported (phase 6): the schedules are `TickGroup.Period`, and `game.Scheduler` runs them inside the server |
+| ./crons-ap.rb                                           | ported (phase 6): the `ap` group of `Turn.Tick` in `internal/game/ticks.go` |
+| ./crons-day.rb                                          | ported (phase 6): the `day` group of `Turn.Tick` in `internal/game/ticks.go` |
+| ./crons-hunger.rb                                       | ported (phase 6): the `hunger` group of `Turn.Tick` in `internal/game/ticks.go` |
 | ./data.rb                                               | ported (phase 2): converted to `internal/data/data.json`; retired |
 | ./data_guide                                            | not ported: kept as documentation |
 | ./dbtemplate.sql                                        | ported (phase 2): `internal/store/schema.sql` |
@@ -496,7 +496,7 @@
 | ./edit-map.cgi                                          | pending (phase 7) |
 | ./functions-html.rb                                     | in progress: the game screen is in `internal/web/views.go` and `templates/game.html`; helpers for the skills page (phase 5, batch 7) and the pages of phase 7 are pending |
 | ./functions-mysql.rb                                    | ported (phase 2): `internal/store`; queries are added as later phases need them |
-| ./functions.rb                                          | in progress: auth, rules, descriptions and action batches 1-4 of phase 5 are in `internal/game` and `internal/web`; pending: `dig`, `sow`, `water`, `harvest`, `fill` (batch 5), `settle`, `join`, `leave`, `vote` (batch 6), `buy_skill`, `sell_skill` (batch 7), the twelve `tick_*` (phase 6) |
+| ./functions.rb                                          | in progress: auth, rules, descriptions, the actions (phase 5) and the `tick_*` functions (phase 6) are in `internal/game` and `internal/web`; pending: what the pages of phase 7 need |
 | ./game.cgi                                              | in progress: `internal/web/game.go`; dispatches the actions of batches 1-4, the rest pending (phase 5) |
 | ./game_display.rb                                       | ported (phase 4): `internal/web/views.go`, `templates/game.html` |
 | ./ideas                                                 | not ported: kept as documentation |
