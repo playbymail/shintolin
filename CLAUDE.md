@@ -51,6 +51,7 @@ go run ./cmd/shintolin -env agent play scripts/dev-map.jsonl          # paint th
 go run ./cmd/shintolin -env agent play -db :memory: scripts/dev-map.jsonl scripts/playthrough.jsonl   # the play-through
 go run ./tools/traceability                  # Ruby functions no Go comment claims; -v lists them all
 go run ./tools/mapimport -o scripts/dev-map.jsonl   # write the development map again from tools/mapimport/shintolin.tsv
+go run ./tools/mapimage                      # draw the development map to tmp/dev-map.png; any paint script may be named
 ```
 
 Both checks must pass before committing any change to Go code, `go.mod` or `go.sum`, and such a commit must also bump `version.go`.

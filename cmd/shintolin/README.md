@@ -116,6 +116,7 @@ Each command is one transaction, as each request is.
 
   Do not edit it: `tools/mapimport` writes it from the map of another port of the game (see Sources in the `README.md` at the root), and then adds the tiles of `tools/mapimport/additions.tsv`, which are our own.
   `go run ./tools/mapimport -o scripts/dev-map.jsonl` writes it again, and a test fails when the two disagree.
+  `go run ./tools/mapimage` draws it, or any script of paint commands, to `tmp/dev-map.png`.
 
   ```sh
   shintolin -env agent play scripts/dev-map.jsonl
