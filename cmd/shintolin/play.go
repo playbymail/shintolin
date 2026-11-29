@@ -5,6 +5,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json/v2"
 	"errors"
@@ -34,6 +35,21 @@ const (
 	// errPlay marks a command that is itself wrong: a field missing, or
 	// a name nothing has.
 	errPlay = cerrs.Error("bad command")
+	// errExpect marks a command that ran and did not end as the script
+	// said it would.
+	errExpect = cerrs.Error("not as expected")
+	// errStuck marks a command made of several actions that could not
+	// go on.
+	errStuck = cerrs.Error("stuck")
+)
+
+const (
+	// defaultTimes is the most times an act with "until" tries when it
+	// is not told, defaultForage the most actions of a forage or a hunt,
+	// and maxTimes the most that any command may ask for.
+	defaultTimes  = 100
+	defaultForage = 500
+	maxTimes      = 2000
 )
 
 // maxPaint is the most tiles one paint command may set.
@@ -65,6 +81,9 @@ type playResult struct {
 	Changed []string `json:"changed,omitempty"`
 	// Tiles is how many tiles a paint command went over.
 	Tiles int `json:"tiles,omitzero"`
+	// Times is how many actions a command took, when it may take more
+	// than one: an act with "times" or "until", a walk, a forage, a hunt.
+	Times int `json:"times,omitzero"`
 }
 
 // playPlayer is the state of a player after a command.
@@ -140,21 +159,76 @@ type (
 		Text     string      `json:"text,omitempty"`
 		Option   string      `json:"option,omitempty"`
 		Target   *playTarget `json:"target,omitempty"`
+		// Times repeats the action; 1 if left out. With Until it is
+		// the most times to try, and the action stops as soon as its
+		// outcome has the text of Until in it.
+		Times int    `json:"times,omitzero"`
+		Until string `json:"until,omitempty"`
+		// Expect is text the last outcome must have in it, or the
+		// command fails.
+		Expect string `json:"expect,omitempty"`
 	}
 	playLook struct {
 		Do string `json:"do"`
 		As string `json:"as"`
+		// Expect is text that the description or one of the messages
+		// must have in it, or the command fails.
+		Expect string `json:"expect,omitempty"`
+	}
+	// playWalk walks a player to a tile, a step at a time, by the way
+	// that costs the least AP.
+	playWalk struct {
+		Do string `json:"do"`
+		As string `json:"as"`
+		X  int    `json:"x"`
+		Y  int    `json:"y"`
+	}
+	// playForage searches until the player carries what is asked for,
+	// going on to the nearest tile of the terrain it began on whenever
+	// the one underfoot is searched out. It drops what it finds of an item
+	// beyond the amount asked for, so that the player can still move.
+	playForage struct {
+		Do       string         `json:"do"`
+		As       string         `json:"as"`
+		UntilHas map[string]int `json:"until_has"` // item keys
+		// Drop names the items to drop as soon as they are found, so
+		// that what is not wanted does not weigh the player down.
+		Drop  []string `json:"drop,omitempty"` // item keys
+		Times int      `json:"times,omitzero"`
+	}
+	// playHunt walks to the nearest animal of a kind and attacks it
+	// until it is dead, following it when it flees.
+	playHunt struct {
+		Do     string `json:"do"`
+		As     string `json:"as"`
+		Animal string `json:"animal"`         // an animal's key
+		Item   string `json:"item,omitempty"` // the weapon's key; fists if left out
+		Times  int    `json:"times,omitzero"`
 	}
 	playSkill struct {
 		Do   string `json:"do"`
 		As   string `json:"as"`
 		Buy  string `json:"buy,omitempty"`  // a skill's key
 		Sell string `json:"sell,omitempty"` // a skill's key
+		// Expect is as for an act.
+		Expect string `json:"expect,omitempty"`
 	}
 	playVote struct {
 		Do        string `json:"do"`
 		As        string `json:"as"`
 		Candidate string `json:"candidate"`
+		Expect    string `json:"expect,omitempty"`
+	}
+	// playSettlement changes one thing about a settlement, as its leader
+	// does on the settlement page.
+	playSettlement struct {
+		Do   string `json:"do"`
+		As   string `json:"as"`
+		Name string `json:"name"` // the settlement's
+		// Set is what to change: allow_new_users (to "1" or "0"),
+		// description, image, motto, name, title or website.
+		Set   string `json:"set"`
+		Value string `json:"value"`
 	}
 	playTick struct {
 		Do    string `json:"do"`
@@ -178,7 +252,11 @@ type (
 		Do string `json:"do"`
 		// For is how far to move the clock on, as time.ParseDuration
 		// reads it: "1h", "36h", "90m".
-		For string `json:"for"`
+		For string `json:"for,omitempty"`
+		// Until is a season to move the clock on to the start of:
+		// Spring, Summer, Autumn or Winter. In that season already,
+		// the clock stays.
+		Until string `json:"until,omitempty"`
 	}
 )
 
@@ -204,15 +282,19 @@ func (p *player) now() time.Time {
 
 // playCommands maps the "do" of a command to the method that runs it.
 var playCommands = map[string]func(p *player, ctx context.Context, raw []byte, res *playResult) error{
-	"signup": (*player).signup,
-	"act":    (*player).act,
-	"look":   (*player).look,
-	"skill":  (*player).skill,
-	"vote":   (*player).vote,
-	"tick":   (*player).tick,
-	"admin":  (*player).admin,
-	"paint":  (*player).paint,
-	"wait":   (*player).wait,
+	"signup":     (*player).signup,
+	"act":        (*player).act,
+	"look":       (*player).look,
+	"walk":       (*player).walk,
+	"forage":     (*player).forage,
+	"hunt":       (*player).hunt,
+	"skill":      (*player).skill,
+	"vote":       (*player).vote,
+	"settlement": (*player).settlement,
+	"tick":       (*player).tick,
+	"admin":      (*player).admin,
+	"paint":      (*player).paint,
+	"wait":       (*player).wait,
 }
 
 // play runs a script of commands against the game, with no web server: it
@@ -237,13 +319,20 @@ func play(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io
 		fmt.Fprintln(stderr, "\ncommands:")
 		fmt.Fprintln(stderr, `  {"do":"signup","name":"Ug"}                            also password, settlement`)
 		fmt.Fprintln(stderr, `  {"do":"act","as":"Ug","action":"move","x":1}           also item, building, number, y, z, text, option, target`)
+		fmt.Fprintln(stderr, `  {"do":"act","as":"Ug","action":"search","times":40,"until":"you find"}`)
 		fmt.Fprintln(stderr, `  {"do":"look","as":"Ug"}`)
+		fmt.Fprintln(stderr, `  {"do":"walk","as":"Ug","x":8,"y":14}`)
+		fmt.Fprintln(stderr, `  {"do":"forage","as":"Ug","until_has":{"stick":20,"staff":5}}`)
+		fmt.Fprintln(stderr, `  {"do":"hunt","as":"Ug","animal":"deer","item":"staff"}`)
 		fmt.Fprintln(stderr, `  {"do":"skill","as":"Ug","buy":"construction"}          or sell`)
 		fmt.Fprintln(stderr, `  {"do":"vote","as":"Og","candidate":"Ug"}`)
+		fmt.Fprintln(stderr, `  {"do":"settlement","as":"Ug","name":"Dunmoor","set":"motto","value":"Onward"}`)
 		fmt.Fprintln(stderr, `  {"do":"tick","group":"ap"}                             or hunger, day`)
 		fmt.Fprintln(stderr, `  {"do":"admin","task":"grant-ap","players":["Ug"]}`)
 		fmt.Fprintln(stderr, `  {"do":"paint","terrain":"forest","region":"Midlands","x":0,"y":0,"w":9,"h":9}`)
-		fmt.Fprintln(stderr, `  {"do":"wait","for":"1h"}`)
+		fmt.Fprintln(stderr, `  {"do":"wait","for":"1h"}                               or "until":"Spring"`)
+		fmt.Fprintln(stderr, `
+act, look, skill and vote take "expect": text the outcome must have in it.`)
 		fmt.Fprintln(stderr, "\nactions: "+strings.Join(game.Actions(), ", "))
 		fmt.Fprintln(stderr, `targets: {"user":"Og"}, {"animal":12}, {"building":[9,13]}`)
 		fmt.Fprintln(stderr, "\nflags:")
@@ -417,6 +506,11 @@ func (p *player) signup(ctx context.Context, raw []byte, res *playResult) error 
 			if err != nil {
 				return fmt.Errorf("settlement %q: %w", cmd.Settlement, err)
 			}
+			// The game starts such a player in the wilds, without a
+			// word; a script that asks for it has made a mistake.
+			if !s.AllowNewUsers {
+				return fmt.Errorf("%w: settlement %q is not open to new players", errStuck, s.Name)
+			}
 			n.SettlementID = s.ID
 		}
 		id, err := game.Signup(tx, p.data, p.rand, res.Now, n)
@@ -432,6 +526,9 @@ func (p *player) signup(ctx context.Context, raw []byte, res *playResult) error 
 func (p *player) act(ctx context.Context, raw []byte, res *playResult) error {
 	cmd, err := decode[playAct](raw)
 	if err != nil {
+		return err
+	}
+	if err := checkTimes(cmd.Times); err != nil {
 		return err
 	}
 	if !slices.Contains(game.Actions(), cmd.Action) {
@@ -458,9 +555,360 @@ func (p *player) act(ctx context.Context, raw []byte, res *playResult) error {
 				return err
 			}
 		}
-		return res.outcome(t.Act(u, cmd.Action, in))
+		times := 1
+		if cmd.Times != 0 || cmd.Until != "" {
+			times = cmp.Or(cmd.Times, defaultTimes)
+		}
+		met := cmd.Until == ""
+		for range times {
+			if err := res.outcome(t.Act(u, cmd.Action, in)); err != nil {
+				return err
+			}
+			res.Times++
+			if cmd.Until != "" && strings.Contains(res.Outcome, cmd.Until) {
+				met = true
+				break
+			}
+			if res.Outcome == "" && cmd.Until != "" {
+				break // the player can do no more
+			}
+			if u, err = t.Tx.UserByID(u.ID); err != nil {
+				return err
+			}
+		}
+		if !met {
+			return fmt.Errorf("%w: after %d times the outcome is %q, without %q", errExpect, res.Times, res.Outcome, cmd.Until)
+		}
+		if cmd.Times == 0 && cmd.Until == "" {
+			res.Times = 0 // one action, as asked: nothing to count
+		}
+		return res.expect(cmd.Expect)
 	})
 }
+
+// expect fails a command whose outcome does not have the text in it.
+func (res *playResult) expect(want string) error {
+	if !strings.Contains(res.Outcome, want) {
+		return fmt.Errorf("%w: the outcome is %q, without %q", errExpect, res.Outcome, want)
+	}
+	return nil
+}
+
+// checkTimes reads the "times" of a command.
+func checkTimes(times int) error {
+	if times < 0 || times > maxTimes {
+		return fmt.Errorf("%w: times %d: want 1 to %d", errPlay, times, maxTimes)
+	}
+	return nil
+}
+
+// step moves a player one tile and returns them as they are then. A step
+// that leaves them where they were is an error.
+func step(t *game.Turn, u *store.User, dx, dy int) (*store.User, error) {
+	outcome, err := t.Act(u, "move", game.Input{X: dx, Y: dy})
+	if err != nil {
+		return nil, err
+	}
+	moved, err := t.Tx.UserByID(u.ID)
+	if err != nil {
+		return nil, err
+	}
+	if moved.X == u.X && moved.Y == u.Y {
+		return nil, fmt.Errorf("%w: %s cannot move from %d,%d: %q", errStuck, u.Name, u.X, u.Y, plainText(outcome))
+	}
+	return moved, nil
+}
+
+// sign is -1, 0 or 1 as n is negative, zero or positive.
+func sign(n int) int { return cmp.Compare(n, 0) }
+
+func (p *player) walk(ctx context.Context, raw []byte, res *playResult) error {
+	cmd, err := decode[playWalk](raw)
+	if err != nil {
+		return err
+	}
+	return p.asPlayer(ctx, cmd.As, res, func(t *game.Turn, u *store.User) error {
+		if u.Z != 0 {
+			return fmt.Errorf("%w: %s is inside a building", errStuck, u.Name)
+		}
+		path, err := route(t, u, cmd.X, cmd.Y)
+		if err != nil {
+			return err
+		}
+		for _, d := range path {
+			if u, err = step(t, u, d[0], d[1]); err != nil {
+				return err
+			}
+			res.Times++
+		}
+		return nil
+	})
+}
+
+// routeMargin is how far outside the rectangle between a player and where
+// they are going a route may stray, to get round what is in the way.
+const routeMargin = 15
+
+// route finds the steps of the walk that costs a player the least AP, by
+// the game's own prices: it goes round a cliff the player cannot climb and
+// water they cannot swim.
+func route(t *game.Turn, u *store.User, toX, toY int) ([][2]int, error) {
+	type point struct{ x, y int }
+	from, to := point{u.X, u.Y}, point{toX, toY}
+	lo := point{min(from.x, to.x) - routeMargin, min(from.y, to.y) - routeMargin}
+	hi := point{max(from.x, to.x) + routeMargin, max(from.y, to.y) + routeMargin}
+
+	terrains := map[point]*data.Terrain{}
+	terrain := func(p point) (*data.Terrain, error) {
+		if tr, ok := terrains[p]; ok {
+			return tr, nil
+		}
+		tile, err := t.Tx.Tile(p.x, p.y)
+		if err != nil {
+			return nil, err
+		}
+		terrains[p] = t.Terrain(tile)
+		return terrains[p], nil
+	}
+
+	// Dijkstra's algorithm, with the nearest unsettled point found by
+	// looking at them all: the maps are small.
+	cost := map[point]float64{from: 0}
+	came := map[point]point{}
+	done := map[point]bool{}
+	for {
+		at, found := point{}, false
+		for p, c := range cost {
+			if !done[p] && (!found || c < cost[at] || (c == cost[at] && (p.x < at.x || (p.x == at.x && p.y < at.y)))) {
+				at, found = p, true
+			}
+		}
+		if !found {
+			return nil, fmt.Errorf("%w: %s has no way from %d,%d to %d,%d", errStuck, u.Name, from.x, from.y, to.x, to.y)
+		}
+		if at == to {
+			break
+		}
+		done[at] = true
+		here, err := terrain(at)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range compass {
+			next := point{at.x + d[0], at.y + d[1]}
+			if done[next] || next.x < lo.x || next.x > hi.x || next.y < lo.y || next.y > hi.y {
+				continue
+			}
+			there, err := terrain(next)
+			if err != nil {
+				return nil, err
+			}
+			ap, ok, err := t.APCost(there, here, u.ID)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				continue
+			}
+			if c, seen := cost[next]; !seen || cost[at]+ap < c {
+				cost[next], came[next] = cost[at]+ap, at
+			}
+		}
+	}
+	var steps [][2]int
+	for p := to; p != from; p = came[p] {
+		steps = append(steps, [2]int{p.x - came[p].x, p.y - came[p].y})
+	}
+	slices.Reverse(steps)
+	return steps, nil
+}
+
+func (p *player) forage(ctx context.Context, raw []byte, res *playResult) error {
+	cmd, err := decode[playForage](raw)
+	if err != nil {
+		return err
+	}
+	if err := checkTimes(cmd.Times); err != nil {
+		return err
+	}
+	want := map[int]int{}
+	for key, n := range cmd.UntilHas {
+		item := p.data.Items.Key(key)
+		if item == nil {
+			return fmt.Errorf("%w: item %q: no such key", errPlay, key)
+		}
+		want[item.ID] = n
+	}
+	if len(want) == 0 {
+		return fmt.Errorf(`%w: forage: "until_has" names no item`, errPlay)
+	}
+	var unwanted []*data.Item
+	for _, key := range cmd.Drop {
+		item := p.data.Items.Key(key)
+		if item == nil {
+			return fmt.Errorf("%w: item %q: no such key", errPlay, key)
+		}
+		unwanted = append(unwanted, item)
+	}
+	return p.asPlayer(ctx, cmd.As, res, func(t *game.Turn, u *store.User) error {
+		ground := 0 // the terrain it began on, and keeps to
+		for range cmp.Or(cmd.Times, defaultForage) {
+			short := false
+			for id, n := range want {
+				have, err := t.Tx.InventoryAmount(u.ID, id)
+				if err != nil {
+					return err
+				}
+				short = short || have < n
+			}
+			if !short {
+				return nil
+			}
+			tile, err := t.Tx.Tile(u.X, u.Y)
+			if err != nil {
+				return err
+			}
+			if ground == 0 {
+				ground = tile.Terrain
+			}
+			if tile.HP > 0 && tile.Terrain == ground {
+				if err := res.outcome(t.Act(u, "search", game.Input{})); err != nil {
+					return err
+				}
+				if res.Outcome == "" {
+					return fmt.Errorf("%w: %s cannot search: %.1f AP, %d hp", errStuck, u.Name, float64(u.APTenths)/10, u.HP)
+				}
+				// Drop what is not wanted, and what is more than
+				// was asked for.
+				spare := maps.Clone(want)
+				for _, item := range unwanted {
+					spare[item.ID] = 0
+				}
+				for _, id := range slices.Sorted(maps.Keys(spare)) {
+					if have, err := t.Tx.InventoryAmount(u.ID, id); err != nil {
+						return err
+					} else if have > spare[id] {
+						if _, err := t.Act(u, "drop", game.Input{Item: id, Number: have - spare[id]}); err != nil {
+							return err
+						}
+					}
+				}
+			} else {
+				// Searched out: on to the next tile of this terrain.
+				tile.Terrain = ground
+				dx, dy, err := freshNeighbour(t, tile)
+				if err != nil {
+					return err
+				}
+				if u, err = step(t, u, dx, dy); err != nil {
+					return err
+				}
+			}
+			res.Times++
+			if u, err = t.Tx.UserByID(u.ID); err != nil {
+				return err
+			}
+		}
+		return fmt.Errorf("%w: after %d actions %s does not carry it all", errExpect, res.Times, u.Name)
+	})
+}
+
+// compass is the order in which neighbouring tiles are tried.
+var compass = [...][2]int{{0, -1}, {1, -1}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}}
+
+// forageReach is how far a forage looks for a tile with something left.
+const forageReach = 12
+
+// freshNeighbour finds the nearest tile that has the terrain of the given
+// one and something left to find, and returns the step towards it.
+func freshNeighbour(t *game.Turn, tile store.Tile) (dx, dy int, err error) {
+	for r := 1; r <= forageReach; r++ {
+		for y := tile.Y - r; y <= tile.Y+r; y++ {
+			for x := tile.X - r; x <= tile.X+r; x++ {
+				if max(abs(x-tile.X), abs(y-tile.Y)) != r {
+					continue // inside the ring: looked at already
+				}
+				next, err := t.Tx.Tile(x, y)
+				if err != nil {
+					return 0, 0, err
+				}
+				if next.Exists && next.Terrain == tile.Terrain && next.HP > 0 {
+					return sign(x - tile.X), sign(y - tile.Y), nil
+				}
+			}
+		}
+	}
+	return 0, 0, fmt.Errorf("%w: nothing left to search within %d tiles of %d,%d", errStuck, forageReach, tile.X, tile.Y)
+}
+
+func (p *player) hunt(ctx context.Context, raw []byte, res *playResult) error {
+	cmd, err := decode[playHunt](raw)
+	if err != nil {
+		return err
+	}
+	if err := checkTimes(cmd.Times); err != nil {
+		return err
+	}
+	kind := p.data.Animals.Key(cmd.Animal)
+	if kind == nil {
+		return fmt.Errorf("%w: animal %q: no such key", errPlay, cmd.Animal)
+	}
+	weapon := p.data.Items.Key(cmp.Or(cmd.Item, "fist"))
+	if weapon == nil {
+		return fmt.Errorf("%w: item %q: no such key", errPlay, cmd.Item)
+	}
+	in := game.Input{Item: weapon.ID}
+	return p.asPlayer(ctx, cmd.As, res, func(t *game.Turn, u *store.User) error {
+		// The nearest of the kind; among equals, the first made.
+		all, err := t.Tx.AllAnimals()
+		if err != nil {
+			return err
+		}
+		away := func(a store.Animal) int { return max(abs(a.X-u.X), abs(a.Y-u.Y)) }
+		prey, found := store.Animal{}, false
+		for _, a := range all {
+			if a.TypeID == kind.ID && (!found || away(a) < away(prey) || (away(a) == away(prey) && a.ID < prey.ID)) {
+				prey, found = a, true
+			}
+		}
+		if !found {
+			return fmt.Errorf("%w: there is no %s to hunt", errStuck, kind.Key)
+		}
+		in.Target = game.Target{Kind: game.TargetAnimal, ID: prey.ID}
+		for range cmp.Or(cmd.Times, defaultForage) {
+			if prey, err = t.Tx.AnimalByID(prey.ID); err != nil {
+				return fmt.Errorf("the %s: %w", kind.Key, err)
+			}
+			if prey.X != u.X || prey.Y != u.Y {
+				if u, err = step(t, u, sign(prey.X-u.X), sign(prey.Y-u.Y)); err != nil {
+					return err
+				}
+				res.Times++
+				continue
+			}
+			if err := res.outcome(t.Act(u, "attack", in)); err != nil {
+				return err
+			}
+			res.Times++
+			switch {
+			case res.Outcome == "":
+				return fmt.Errorf("%w: %s cannot attack: %.1f AP, %d hp", errStuck, u.Name, float64(u.APTenths)/10, u.HP)
+			case strings.Contains(res.Outcome, "killing it"):
+				return nil
+			case strings.HasPrefix(res.Outcome, "You don't have"):
+				// The last of the weapons broke.
+				return fmt.Errorf("%w: %s", errStuck, res.Outcome)
+			}
+			if u, err = t.Tx.UserByID(u.ID); err != nil {
+				return err
+			}
+		}
+		return fmt.Errorf("%w: after %d actions the %s lives", errExpect, res.Times, kind.Key)
+	})
+}
+
+// abs is the size of n.
+func abs(n int) int { return max(n, -n) }
 
 // resolve turns the target of a command into the game's.
 func (pt *playTarget) resolve(tx *store.Tx) (game.Target, error) {
@@ -503,8 +951,14 @@ func (p *player) look(ctx context.Context, raw []byte, res *playResult) error {
 		if res.Player, err = playerState(t, u.ID); err != nil {
 			return err
 		}
-		res.Scene, err = sceneState(t, u)
-		return err
+		if res.Scene, err = sceneState(t, u); err != nil {
+			return err
+		}
+		seen := append([]string{res.Scene.Description}, res.Scene.Messages...)
+		if !slices.ContainsFunc(seen, func(s string) bool { return strings.Contains(s, cmd.Expect) }) {
+			return fmt.Errorf("%w: nothing %s sees has %q in it: %q", errExpect, u.Name, cmd.Expect, seen)
+		}
+		return nil
 	})
 }
 
@@ -522,9 +976,14 @@ func (p *player) skill(ctx context.Context, raw []byte, res *playResult) error {
 	}
 	return p.asPlayer(ctx, cmd.As, res, func(t *game.Turn, u *store.User) error {
 		if cmd.Buy != "" {
-			return res.outcome(t.BuySkill(u.ID, skill))
+			err = res.outcome(t.BuySkill(u.ID, skill))
+		} else {
+			err = res.outcome(t.SellSkill(u.ID, skill))
 		}
-		return res.outcome(t.SellSkill(u.ID, skill))
+		if err != nil {
+			return err
+		}
+		return res.expect(cmd.Expect)
 	})
 }
 
@@ -538,7 +997,37 @@ func (p *player) vote(ctx context.Context, raw []byte, res *playResult) error {
 		if err != nil {
 			return fmt.Errorf("candidate %q: %w", cmd.Candidate, err)
 		}
-		return res.outcome(t.Vote(u, candidate.ID))
+		if err := res.outcome(t.Vote(u, candidate.ID)); err != nil {
+			return err
+		}
+		return res.expect(cmd.Expect)
+	})
+}
+
+// settlementEdits are the things a leader may change.
+var settlementEdits = []string{
+	game.EditAllowNewUsers, game.EditDescription, game.EditImage, game.EditMotto,
+	game.EditName, game.EditTitle, game.EditWebsite,
+}
+
+func (p *player) settlement(ctx context.Context, raw []byte, res *playResult) error {
+	cmd, err := decode[playSettlement](raw)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(settlementEdits, cmd.Set) {
+		return fmt.Errorf("%w: set %q: want one of %s", errPlay, cmd.Set, strings.Join(settlementEdits, ", "))
+	}
+	return p.asPlayer(ctx, cmd.As, res, func(t *game.Turn, u *store.User) error {
+		s, err := t.Tx.SettlementByName(cmd.Name)
+		if err != nil {
+			return fmt.Errorf("settlement %q: %w", cmd.Name, err)
+		}
+		// The game does nothing, and says nothing, for anyone else.
+		if s.LeaderID != u.ID {
+			return fmt.Errorf("%w: %s is not the leader of %s", errStuck, u.Name, s.Name)
+		}
+		return res.outcome(t.EditSettlement(u, s, cmd.Set, cmd.Value))
 	})
 }
 
@@ -621,11 +1110,24 @@ func (p *player) wait(_ context.Context, raw []byte, res *playResult) error {
 	if err != nil {
 		return err
 	}
-	d, err := time.ParseDuration(cmd.For)
-	if err != nil || d < 0 {
-		return fmt.Errorf(`%w: wait for %q: want a duration such as "1h"`, errPlay, cmd.For)
+	switch {
+	case (cmd.For == "") == (cmd.Until == ""):
+		return fmt.Errorf("%w: wait: want one of for and until", errPlay)
+	case cmd.Until != "":
+		if !slices.Contains(data.Seasons[:], data.Season(cmd.Until)) {
+			return fmt.Errorf("%w: wait until %q: want a season: %v", errPlay, cmd.Until, data.Seasons)
+		}
+		// A season starts on a multiple of its length since the epoch.
+		for now := p.now(); game.Season(now) != data.Season(cmd.Until); now = p.now() {
+			p.ahead += game.SeasonLength - time.Duration(now.Unix())*time.Second%game.SeasonLength
+		}
+	default:
+		d, err := time.ParseDuration(cmd.For)
+		if err != nil || d < 0 {
+			return fmt.Errorf(`%w: wait for %q: want a duration such as "1h"`, errPlay, cmd.For)
+		}
+		p.ahead += d
 	}
-	p.ahead += d
 	res.Now = p.now()
 	return nil
 }

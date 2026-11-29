@@ -640,7 +640,7 @@ Add to this list while porting; anything surprising in the Ruby goes here with a
   `httptest` for signup, login, an action round trip, permission checks on profile, settlement and admin pages.
 - **Play-through.**
   A written checklist run by hand before cutover: sign up, move, search until an item is found, craft, build a hut, enter it, speak and shout with a second account, attack an animal, be knocked out and revived, found a settlement, join and vote, buy a skill, run each tick group and observe its effect.
-  Done: the checklist, the last run and what it turned up are in `PLAYTHROUGH.md`.
+  Done: the checklist is the script `scripts/playthrough.jsonl`, which `go test ./...` runs; `PLAYTHROUGH.md` says what it covers and what is left to check by hand.
   It found no fault in the port, and one gap in the plan: a new database has no map, and the original's is not in the repository.
 - **Optional.**
   If a container with Ruby 1.8 and MySQL 5.0 can be made to run the original, capture HTML for a fixed database and seed and diff it against the Go output.

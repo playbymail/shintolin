@@ -68,12 +68,22 @@ With no script named, the commands are read from the standard input.
 | `signup` | `name`; optional `password`, `settlement` (its name) | Makes a player. Without a password the player cannot log in through the web. |
 | `act`    | `as`, `action`; optional `item` and `building` (keys from `data.json`), `number`, `x`, `y`, `z`, `text`, `option`, `target` | Performs an action of the game screen. `action` is the button's label in lower case; `play -h` lists them. |
 | `look`   | `as` | Reports the player and what they can see. Changes nothing. |
+| `walk`   | `as`, `x`, `y` | Walks to a tile a step at a time, by the way that costs the least AP: round a cliff, through a ford. |
+| `forage` | `as`, `until_has` (item keys and amounts); optional `drop` (item keys), `times` | Searches until the player carries what is asked for, going on to the nearest tile of the same terrain when one is searched out. Drops anything in `drop`, and any more of an item than was asked for. |
+| `hunt`   | `as`, `animal` (its key); optional `item` (the weapon; fists if left out), `times` | Walks to the nearest animal of the kind and attacks it until it is dead, following it when it flees. |
 | `skill`  | `as`, and `buy` or `sell` (a skill's key) | The skills page. |
 | `vote`   | `as`, `candidate` (a player's name) | Supports a resident for leader. |
+| `settlement` | `as`, `name`, `set`, `value` | Changes one thing about a settlement, as its leader: `allow_new_users` (`"1"` or `"0"`), `description`, `image`, `motto`, `name`, `title` or `website`. |
 | `tick`   | `group`: `ap`, `hunger` or `day` | Runs a group of ticks. |
 | `admin`  | `task`, `players` | A task of the `admin` command that takes players, such as `grant-ap`. |
 | `paint`  | `terrain`, `region` (keys), `x`, `y`; optional `w`, `h` | Sets the terrain of a rectangle of tiles, as the map editor does. At most 10000 tiles. |
-| `wait`   | `for`: a duration such as `"1h"` | Moves the script's clock on. It runs no ticks. |
+| `wait`   | `for`: a duration such as `"1h"`, or `until`: a season | Moves the script's clock on, by the duration or to the start of the season. It runs no ticks. |
+
+An `act` may be repeated: `"times":6` does it six times, and `"until":"you find"` does it until the outcome has that text in it, at most `times` times (100 if left out).
+`act`, `look`, `skill` and `vote` take `"expect"`: text the outcome must have in it, or for `look` the description or a message.
+A command that does not end as expected fails, which is how a script checks itself.
+
+`walk`, `forage` and `hunt` are made of the game's own actions, each paid for in AP; they fail, and are undone, when the player can go no further.
 
 A target is one of `{"user":"Og"}`, `{"animal":12}` and `{"building":[9,13]}`; `look` gives the ids of the animals on the tile.
 A move takes offsets: `"z":1` goes into a building and `"z":-1` comes out.
@@ -95,6 +105,27 @@ Each command prints one JSON object on a line:
 Each command is one transaction, as each request is.
 `-seed` fixes the random source and `-now` the clock, so the same script on a new database gives the same output; without them both are the real thing.
 `play` may be run against the database of a server that is running, as `admin` and `tick` may.
+
+## The scripts
+
+`scripts/` holds two scripts for `play`.
+
+- `dev-map.jsonl` paints a map for development and testing: 81 by 81 tiles around the origin, in five regions, each with enough habitat for its animals.
+  It covers the square new players start in.
+  Run it once on a new database; running it again puts back any tile whose terrain has changed.
+
+  ```sh
+  shintolin -env agent play scripts/dev-map.jsonl
+  ```
+
+- `playthrough.jsonl` is the play-through of the port: two players go from signing up to a settlement with a leader.
+  It needs the map, and a database with no players, so run it in memory:
+
+  ```sh
+  shintolin -env agent play -db :memory: scripts/dev-map.jsonl scripts/playthrough.jsonl
+  ```
+
+  It passes when the command exits with status 0. `PLAYTHROUGH.md` lists what it covers.
 
 ## Running from a directory the user cannot enter
 

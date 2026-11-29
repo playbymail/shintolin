@@ -287,3 +287,224 @@ func TestPlainText(t *testing.T) {
 		}
 	}
 }
+
+// The scripts kept in the repository: the development map, and the
+// play-through of PORTING.md section 8 on it. The play-through says what it
+// expects of each step, so it passes when no command fails; it must do so
+// whatever the dice and the season.
+func TestPlaythrough(t *testing.T) {
+	scripts := []string{"../../scripts/dev-map.jsonl", "../../scripts/playthrough.jsonl"}
+	for _, tc := range []struct{ seed, now string }{
+		{"1", "2026-06-01T12:00:00Z"}, // Winter
+		{"2", "2026-06-04T00:00:00Z"}, // Spring
+		{"3", "2026-06-07T05:00:00Z"}, // Summer
+		{"4", "2026-06-10T23:00:00Z"}, // Autumn
+		{"60", "2026-06-01T12:00:00Z"},
+	} {
+		t.Run(tc.seed, func(t *testing.T) {
+			args := append([]string{"-db", store.Memory, "-seed", tc.seed, "-now", tc.now}, scripts...)
+			rs, _, err := playScript(t, "", args...)
+			if err != nil {
+				last := rs[len(rs)-1]
+				t.Fatalf("play: %v\nline %d, %s: %s", err, last.Line, last.Do, last.Error)
+			}
+			// What the script cannot say for itself.
+			var ug, og, zed *playPlayer
+			animals := 0
+			for _, r := range rs {
+				if r.Player != nil {
+					switch r.Player.Name {
+					case "Ug":
+						ug = r.Player
+					case "Og":
+						og = r.Player
+					case "Zed":
+						zed = r.Player
+					}
+				}
+				if r.Do == "hunt" && r.Times > 0 {
+					animals++
+				}
+			}
+			if ug.HP != 10 || ug.X != -9 || ug.Y != 3 || !slices.Contains(ug.Skills, "construction") || !slices.Contains(ug.Skills, "settling") {
+				t.Errorf("Ug = %+v", ug)
+			}
+			if og.Inventory["pelt"] != 1 || og.XP["warrior"] == 0 || og.XP["herbal"] == 0 || og.Inventory["poultice"] != 0 {
+				t.Errorf("Og = %+v", og)
+			}
+			// Zed chose Dunmoor, and so began within two tiles of it.
+			if zed == nil || max(zed.X+9, -9-zed.X) > 2 || max(zed.Y-3, 3-zed.Y) > 2 {
+				t.Errorf("Zed = %+v", zed)
+			}
+			if animals != 1 {
+				t.Errorf("%d hunts, want 1", animals)
+			}
+		})
+	}
+}
+
+// The development map gives every region enough habitat for its animals.
+func TestDevMap(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "game.db")
+	days := filepath.Join(t.TempDir(), "days.jsonl")
+	if err := os.WriteFile(days, []byte(strings.Repeat(`{"do":"tick","group":"day"}`+"\n", 5)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if rs, out, err := playScript(t, "", "-db", db, "-seed", "1", "../../scripts/dev-map.jsonl", days); err != nil {
+		t.Fatalf("play: %v\n%s", err, out)
+	} else if len(rs) < 30 {
+		t.Fatalf("%d results", len(rs))
+	}
+	st, err := store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	err = st.View(t.Context(), func(tx *store.Tx) error {
+		// New players start somewhere in -20..19 each way: all mapped.
+		regions := map[int]bool{}
+		for _, at := range [][2]int{{-20, -20}, {19, -20}, {-20, 19}, {19, 19}, {0, 0}, {0, 30}, {-40, -40}, {40, 40}} {
+			tile, err := tx.Tile(at[0], at[1])
+			if err != nil {
+				return err
+			}
+			if !tile.Exists {
+				t.Errorf("no tile at %v", at)
+			}
+			regions[tile.RegionID] = true
+		}
+		if len(regions) != 5 {
+			t.Errorf("regions at the corners and the middle = %v, want 5", regions)
+		}
+		if tile, err := tx.Tile(41, 0); err != nil || tile.Exists {
+			t.Errorf("a tile beyond the edge: %+v, %v", tile, err)
+		}
+		// A few days' ticks put animals in every one of the regions.
+		animals, err := tx.AllAnimals()
+		if err != nil {
+			return err
+		}
+		homes := map[int]bool{}
+		for _, a := range animals {
+			tile, err := tx.Tile(a.X, a.Y)
+			if err != nil {
+				return err
+			}
+			homes[tile.RegionID] = true
+		}
+		if len(homes) != 5 {
+			t.Errorf("animals in regions %v, want all 5 (%d animals)", homes, len(animals))
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The commands that take more than one action.
+func TestPlayMany(t *testing.T) {
+	world := `
+{"do":"paint","terrain":"grassland","region":"Midlands","x":-30,"y":-30,"w":61,"h":61}
+{"do":"paint","terrain":"forest","region":"Midlands","x":-30,"y":-30,"w":61,"h":8}
+{"do":"paint","terrain":"low_cliff_face","region":"Midlands","x":-30,"y":-22,"w":55,"h":1}
+{"do":"paint","terrain":"deep_lake","region":"Midlands","x":24,"y":-29,"w":7,"h":1}
+{"do":"signup","name":"Ug"}
+{"do":"admin","task":"grant-ap","players":["Ug"]}
+`
+	script := world + `
+{"do":"walk","as":"Ug","x":-28,"y":-25}
+{"do":"walk","as":"Ug","x":-28,"y":-25}
+{"do":"act","as":"Ug","action":"search","times":3}
+{"do":"act","as":"Ug","action":"search","until":"you find a"}
+{"do":"act","as":"Ug","action":"drop","item":"noobcake","number":9,"expect":"nine"}
+{"do":"forage","as":"Ug","until_has":{"stick":3},"drop":["bark","chestnut","staff"]}
+{"do":"wait","until":"Spring"}
+{"do":"wait","until":"Spring"}
+{"do":"wait","until":"Winter"}
+{"do":"look","as":"Ug","expect":"forest"}
+`
+	rs, out, err := playScript(t, script, fixed...)
+	if err != nil {
+		t.Fatalf("play: %v\n%s", err, out)
+	}
+	rs = rs[6:]
+	// The cliff runs most of the way across: the walk goes round its
+	// end, which a straight line would not.
+	if w := rs[0]; w.Player.X != -28 || w.Player.Y != -25 || w.Times < 50 {
+		t.Errorf("walk = %d steps to %d,%d", w.Times, w.Player.X, w.Player.Y)
+	}
+	if w := rs[1]; w.Times != 0 || w.Player.AP != rs[0].Player.AP {
+		t.Errorf("a walk to where the player stands took %d steps", w.Times)
+	}
+	if a := rs[2]; a.Times != 3 || a.Player.AP != rs[1].Player.AP-3 {
+		t.Errorf("three searches: times %d, ap %v", a.Times, a.Player.AP)
+	}
+	if a := rs[3]; a.Times < 1 || !strings.Contains(a.Outcome, "you find a") {
+		t.Errorf("search until = %+v", a)
+	}
+	// A forage keeps what was asked for and no more, and drops the rest.
+	inv := rs[5].Player.Inventory
+	if inv["stick"] != 3 || inv["bark"] != 0 || inv["chestnut"] != 0 || inv["staff"] != 0 {
+		t.Errorf("forage: %d actions, %v", rs[5].Times, inv)
+	}
+	// 2026-06-01 is in Winter; Spring starts on the 3rd, and the next
+	// Winter on the 12th.
+	spring := time.Date(2026, 6, 3, 0, 0, 0, 0, time.UTC)
+	if !rs[6].Now.Equal(spring) || !rs[7].Now.Equal(spring) || !rs[8].Now.Equal(spring.AddDate(0, 0, 9)) {
+		t.Errorf("waits = %v, %v, %v", rs[6].Now, rs[7].Now, rs[8].Now)
+	}
+	if got := rs[9].Scene.Season; got != "Winter" {
+		t.Errorf("season = %q", got)
+	}
+
+	for _, tc := range []struct{ name, command, want string }{
+		{"expect", `{"do":"act","as":"Ug","action":"search","expect":"gold"}`, "not as expected"},
+		{"until", `{"do":"act","as":"Ug","action":"search","times":3,"until":"gold"}`, "after 3 times"},
+		{"look", `{"do":"look","as":"Ug","expect":"a castle"}`, "nothing Ug sees"},
+		{"skill", `{"do":"skill","as":"Ug","buy":"construction","expect":"learned"}`, "not as expected"},
+		{"vote", `{"do":"vote","as":"Ug","candidate":"Ug","expect":"support"}`, "not as expected"},
+		{"times", `{"do":"act","as":"Ug","action":"search","times":2001}`, "times 2001"},
+		{"negative times", `{"do":"forage","as":"Ug","until_has":{"stick":1},"times":-1}`, "times -1"},
+		{"no way", `{"do":"walk","as":"Ug","x":27,"y":-29}`, "no way"},
+		{"forage nothing", `{"do":"forage","as":"Ug","until_has":{}}`, "names no item"},
+		{"forage unknown", `{"do":"forage","as":"Ug","until_has":{"gold":1}}`, `item "gold"`},
+		{"forage unknown drop", `{"do":"forage","as":"Ug","until_has":{"stick":1},"drop":["gold"]}`, `item "gold"`},
+		{"forage in vain", `{"do":"forage","as":"Ug","until_has":{"flint":1},"times":5}`, "after 5 actions"},
+		{"no prey", `{"do":"hunt","as":"Ug","animal":"deer"}`, "no deer to hunt"},
+		{"unknown prey", `{"do":"hunt","as":"Ug","animal":"dragon"}`, `animal "dragon"`},
+		{"unknown weapon", `{"do":"hunt","as":"Ug","animal":"deer","item":"gun"}`, `item "gun"`},
+		{"not leader", `{"do":"settlement","as":"Ug","name":"Dunmoor","set":"motto","value":"x"}`, `settlement "Dunmoor"`},
+		{"bad edit", `{"do":"settlement","as":"Ug","name":"Dunmoor","set":"leader","value":"Ug"}`, `set "leader"`},
+		{"wait both", `{"do":"wait","for":"1h","until":"Spring"}`, "one of for and until"},
+		{"wait neither", `{"do":"wait"}`, "one of for and until"},
+		{"wait season", `{"do":"wait","until":"Monsoon"}`, "want a season"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rs, out, err := playScript(t, world+tc.command, fixed...)
+			if !errors.Is(err, ErrPlayFailed) || len(rs) != 7 {
+				t.Fatalf("err = %v\n%s", err, out)
+			}
+			if bad := rs[6]; bad.OK || !strings.Contains(bad.Error, tc.want) {
+				t.Errorf("error = %q, want %q in it", bad.Error, tc.want)
+			}
+		})
+	}
+
+	// Inside a building there is no walking anywhere, and a player with
+	// no AP is stuck.
+	t.Run("stuck", func(t *testing.T) {
+		script := world + `
+{"do":"tick","group":"ap"}
+{"do":"act","as":"Ug","action":"search","times":100}
+{"do":"forage","as":"Ug","until_has":{"stick":1}}
+`
+		rs, out, err := playScript(t, script, fixed...)
+		if !errors.Is(err, ErrPlayFailed) {
+			t.Fatalf("err = %v\n%s", err, out)
+		}
+		if bad := rs[len(rs)-1]; !strings.Contains(bad.Error, "stuck") {
+			t.Errorf("error = %q", bad.Error)
+		}
+	})
+}

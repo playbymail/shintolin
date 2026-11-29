@@ -1,0 +1,128 @@
+# The play-through of PORTING.md section 8, as a script for the play command.
+# Run it on a new database, after the development map:
+#
+#   shintolin -env agent play -db :memory: scripts/dev-map.jsonl scripts/playthrough.jsonl
+#
+# Every step says what it expects, so a run that prints no "ok":false passed.
+# grant-ap stands in for days of waiting; everything else is the game's own
+# actions. PLAYTHROUGH.md says what the script covers and what it leaves out.
+
+# 1. Sign up.
+{"do":"signup","name":"Ug","password":"secret12"}
+{"do":"signup","name":"Og","password":"secret12"}
+{"do":"admin","task":"grant-ap","players":["Ug","Og"]}
+
+# 2. Move, and search until something is found.
+{"do":"walk","as":"Ug","x":7,"y":-6}
+{"do":"look","as":"Ug","expect":"rock"}
+{"do":"act","as":"Ug","action":"search","until":"you find a"}
+
+# 3. Craft: six hand axes are 60 crafter XP. The stone is the tool, and it
+# can break, so take spares.
+{"do":"forage","as":"Ug","until_has":{"flint":6,"stone":4}}
+{"do":"act","as":"Ug","action":"craft","item":"hand_axe","times":6,"expect":"hand axe"}
+
+# 4. Buy a skill.
+{"do":"skill","as":"Ug","buy":"construction","expect":"construction"}
+{"do":"skill","as":"Ug","buy":"hafting","expect":"sufficient"}
+
+# 5. Build three huts, which a settlement needs, and go into one.
+{"do":"admin","task":"grant-ap","players":["Ug"]}
+{"do":"walk","as":"Ug","x":-10,"y":2}
+{"do":"forage","as":"Ug","until_has":{"stick":20,"staff":5},"drop":["bark","chestnut"],"times":900}
+{"do":"walk","as":"Ug","x":-10,"y":2}
+{"do":"act","as":"Ug","action":"build","building":"hut","expect":"hut"}
+{"do":"act","as":"Ug","action":"move","z":1,"expect":"You head inside."}
+{"do":"act","as":"Ug","action":"write","text":"Ug <was> here","expect":"You write"}
+{"do":"look","as":"Ug","expect":"Ug <was> here"}
+{"do":"act","as":"Ug","action":"move","z":-1,"expect":"You head outside."}
+{"do":"look","as":"Ug","expect":"There is a hut here."}
+
+{"do":"forage","as":"Ug","until_has":{"stick":20,"staff":5},"drop":["bark","chestnut"],"times":900}
+{"do":"walk","as":"Ug","x":-9,"y":2}
+{"do":"act","as":"Ug","action":"build","building":"hut","expect":"hut"}
+{"do":"admin","task":"grant-ap","players":["Ug"]}
+{"do":"forage","as":"Ug","until_has":{"stick":20,"staff":5},"drop":["bark","chestnut"],"times":900}
+{"do":"walk","as":"Ug","x":-10,"y":3}
+{"do":"act","as":"Ug","action":"build","building":"hut","expect":"hut"}
+
+# 6. Chop a tree, light a campfire and feed it.
+{"do":"walk","as":"Ug","x":-9,"y":4}
+{"do":"act","as":"Ug","action":"chop tree","times":40,"until":"taking the heavy log"}
+{"do":"admin","task":"grant-ap","players":["Ug"]}
+{"do":"forage","as":"Ug","until_has":{"stick":12,"staff":1},"drop":["bark","chestnut"]}
+{"do":"walk","as":"Ug","x":-9,"y":4}
+{"do":"act","as":"Ug","action":"build","building":"campfire","expect":"roaring fire"}
+{"do":"act","as":"Ug","action":"add fuel","expect":"You throw a stick on the fire."}
+{"do":"act","as":"Ug","action":"craft","item":"digging_stick","expect":"digging stick"}
+
+# 7. Found a settlement: the totem pole sends the browser to settle.cgi,
+# and the form there founds it. A tile with a building will not do.
+{"do":"skill","as":"Ug","buy":"settling","expect":"settling"}
+{"do":"act","as":"Ug","action":"settle","text":"Dunmoor","expect":"You cannot build a totem pole here."}
+{"do":"walk","as":"Ug","x":-9,"y":3}
+{"do":"act","as":"Ug","action":"build","building":"totem","expect":"settle.cgi"}
+{"do":"act","as":"Ug","action":"settle","text":"Dunmoor","expect":"You have established the settlement of Dunmoor."}
+{"do":"look","as":"Ug","expect":"Dunmoor, population 0."}
+
+# 8. A second player: speech, shouting from the next tile, and giving.
+{"do":"walk","as":"Og","x":-9,"y":3}
+{"do":"act","as":"Ug","action":"say","text":"Hello <b>Og</b>","expect":"You say"}
+{"do":"look","as":"Og","expect":"Ug said \"Hello <b>Og</b>\""}
+{"do":"act","as":"Og","action":"say","text":"psst","option":"whisper","target":{"user":"Ug"},"expect":"You whisper"}
+{"do":"look","as":"Ug","expect":"whispered \"psst\" to you"}
+{"do":"act","as":"Ug","action":"say","text":"/me waves","expect":"waves"}
+{"do":"act","as":"Og","action":"move","x":1}
+{"do":"act","as":"Ug","action":"say","text":"Come back!","option":"shout","expect":"You shout"}
+{"do":"look","as":"Og","expect":"Someone nearby shouted \"Come back!\""}
+{"do":"act","as":"Og","action":"move","x":-1}
+{"do":"act","as":"Ug","action":"give","item":"staff","number":1,"target":{"user":"Og"},"expect":"You give"}
+{"do":"look","as":"Og","expect":"Ug gave a staff to you"}
+{"do":"act","as":"Ug","action":"give","item":"hand_axe","number":5,"target":{"user":"Og"},"expect":"You give five hand axes to Og."}
+
+# 9. Join, vote and, after the day's tick, lead.
+{"do":"act","as":"Ug","action":"join settlement","expect":"You pledge allegiance to Dunmoor."}
+{"do":"act","as":"Og","action":"join settlement","expect":"You pledge allegiance to Dunmoor."}
+{"do":"vote","as":"Og","candidate":"Ug","expect":"You pledge your support for Ug"}
+{"do":"vote","as":"Ug","candidate":"Ug","expect":"You pledge your support for Ug"}
+{"do":"look","as":"Ug","expect":"Dunmoor, population 2."}
+{"do":"act","as":"Og","action":"leave settlement","expect":"You are no longer a resident of Dunmoor."}
+{"do":"act","as":"Og","action":"join settlement","expect":"You pledge allegiance to Dunmoor."}
+
+# 10. The ticks. The hourly one cuts the granted AP to 100; the day's makes
+# Ug leader and, over a few days, fills the regions with animals.
+{"do":"tick","group":"ap"}
+{"do":"tick","group":"hunger"}
+{"do":"tick","group":"day"}
+
+# The leader edits the settlement and opens it, and a new player starts there.
+{"do":"settlement","as":"Ug","name":"Dunmoor","set":"motto","value":"Sticks & staves"}
+{"do":"settlement","as":"Ug","name":"Dunmoor","set":"allow_new_users","value":"1"}
+{"do":"signup","name":"Zed","settlement":"Dunmoor"}
+{"do":"look","as":"Ug","expect":"Dunmoor, population 3. Sticks & staves"}
+
+{"do":"wait","for":"24h"}
+{"do":"tick","group":"day"}
+{"do":"wait","for":"24h"}
+{"do":"tick","group":"day"}
+
+# 11. Hunt: a deer flees when it is hit and does not bite.
+{"do":"admin","task":"grant-ap","players":["Ug","Og"]}
+{"do":"hunt","as":"Og","animal":"deer","item":"hand_axe","times":900}
+
+# 12. Knock a player out and bring them round.
+{"do":"admin","task":"grant-ap","players":["Og"]}
+{"do":"act","as":"Og","action":"drop","item":"raw_meat","number":8,"expect":"You drop eight hunks of raw meat."}
+{"do":"walk","as":"Og","x":8,"y":8}
+{"do":"forage","as":"Og","until_has":{"thyme":6},"drop":["onion","wheat"],"times":900}
+{"do":"walk","as":"Og","x":-10,"y":0}
+{"do":"forage","as":"Og","until_has":{"bark":2},"drop":["stick","staff","chestnut"]}
+{"do":"act","as":"Og","action":"craft","item":"poultice","expect":"herbal poultice"}
+{"do":"walk","as":"Og","x":-9,"y":3}
+{"do":"admin","task":"grant-ap","players":["Og"]}
+{"do":"act","as":"Og","action":"attack","item":"hand_axe","target":{"user":"Ug"},"times":900,"until":"knock"}
+{"do":"look","as":"Ug","expect":"knocking them out! One of their frags were transferred to you."}
+{"do":"act","as":"Og","action":"use","item":"thyme","target":{"user":"Ug"},"expect":"must be revived"}
+{"do":"act","as":"Og","action":"use","item":"poultice","target":{"user":"Ug"},"expect":"reviving them from their daze. They now have 5 hp."}
+{"do":"act","as":"Og","action":"use","item":"thyme","target":{"user":"Ug"},"expect":"thyme"}
+{"do":"look","as":"Ug","expect":"Og used a herbal poultice on you"}

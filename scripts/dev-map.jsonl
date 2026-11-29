@@ -1,0 +1,54 @@
+# A map for development and testing: 81 by 81 tiles around the origin, which
+# covers the square that new players start in (-20..19 each way).
+# North is up: y falls going north, x rises going east.
+#
+#   shintolin -env agent play scripts/dev-map.jsonl
+#
+# Painting again puts back any tile whose terrain has changed since.
+# Each region has at least 300 tiles of habitat for its animals, which is
+# what the day's tick needs before it puts any there.
+
+# The Dark Forest, in the west: thick forest, with pines to the north.
+{"do":"paint","terrain":"thick_forest","region":"Dark_Forest","x":-40,"y":-40,"w":25,"h":81}
+{"do":"paint","terrain":"pine_forest_3","region":"Dark_Forest","x":-40,"y":-40,"w":25,"h":10}
+{"do":"paint","terrain":"pine_forest_2","region":"Dark_Forest","x":-36,"y":-30,"w":17,"h":5}
+{"do":"paint","terrain":"pine_forest_1","region":"Dark_Forest","x":-32,"y":-25,"w":10,"h":3}
+
+# The Midlands, in the middle: grassland, a forest, a stream and a track.
+{"do":"paint","terrain":"grassland","region":"Midlands","x":-15,"y":-40,"w":31,"h":56}
+{"do":"paint","terrain":"forest","region":"Midlands","x":-15,"y":-20,"w":14,"h":29}
+{"do":"paint","terrain":"woodland","region":"Midlands","x":-1,"y":-20,"w":2,"h":29}
+{"do":"paint","terrain":"cleared_wood","region":"Midlands","x":-8,"y":-6,"w":4,"h":4}
+{"do":"paint","terrain":"stream","region":"Midlands","x":2,"y":-40,"w":1,"h":56}
+{"do":"paint","terrain":"rocky_flat","region":"Midlands","x":5,"y":-8,"w":6,"h":5}
+{"do":"paint","terrain":"cliff_bottom","region":"Midlands","x":5,"y":-9,"w":6,"h":1}
+{"do":"paint","terrain":"low_cliff_face","region":"Midlands","x":5,"y":-10,"w":6,"h":1}
+{"do":"paint","terrain":"dirt_track","region":"Midlands","x":3,"y":0,"w":13,"h":1}
+{"do":"paint","terrain":"hot_spring","region":"Midlands","x":12,"y":-30,"w":1,"h":1}
+
+# The Feral Hills, in the north-east: grassland rising to a high hilltop.
+{"do":"paint","terrain":"grassland","region":"Ferals","x":16,"y":-40,"w":25,"h":46}
+{"do":"paint","terrain":"low_hillside","region":"Ferals","x":22,"y":-34,"w":15,"h":15}
+{"do":"paint","terrain":"low_hilltop","region":"Ferals","x":24,"y":-32,"w":11,"h":11}
+{"do":"paint","terrain":"mid_hillside","region":"Ferals","x":25,"y":-31,"w":9,"h":9}
+{"do":"paint","terrain":"mid_hilltop","region":"Ferals","x":26,"y":-30,"w":7,"h":7}
+{"do":"paint","terrain":"high_hillside","region":"Ferals","x":27,"y":-29,"w":5,"h":5}
+{"do":"paint","terrain":"high_hilltop","region":"Ferals","x":28,"y":-28,"w":3,"h":3}
+{"do":"paint","terrain":"rapids","region":"Ferals","x":22,"y":-18,"w":1,"h":10}
+
+# Hermit Lake, in the south-east: a lake with a marsh beside it.
+{"do":"paint","terrain":"grassland","region":"Hermit_Lake","x":16,"y":6,"w":25,"h":35}
+{"do":"paint","terrain":"lake_shore","region":"Hermit_Lake","x":22,"y":14,"w":15,"h":15}
+{"do":"paint","terrain":"shallow_lake","region":"Hermit_Lake","x":23,"y":15,"w":13,"h":13}
+{"do":"paint","terrain":"deep_lake","region":"Hermit_Lake","x":26,"y":18,"w":7,"h":7}
+{"do":"paint","terrain":"marsh","region":"Hermit_Lake","x":22,"y":29,"w":15,"h":8}
+{"do":"paint","terrain":"sand_beach","region":"Hermit_Lake","x":18,"y":18,"w":4,"h":6}
+
+# Latis Plains, in the south: grassland, a river with its flood plain, and
+# fields ready to sow.
+{"do":"paint","terrain":"grassland","region":"Latis_Plains","x":-15,"y":16,"w":31,"h":25}
+{"do":"paint","terrain":"shallow_river","region":"Latis_Plains","x":-15,"y":20,"w":31,"h":1}
+{"do":"paint","terrain":"deep_river","region":"Latis_Plains","x":-15,"y":21,"w":31,"h":1}
+{"do":"paint","terrain":"shallow_river","region":"Latis_Plains","x":-4,"y":21,"w":3,"h":1}
+{"do":"paint","terrain":"flood_plain","region":"Latis_Plains","x":-15,"y":22,"w":31,"h":3}
+{"do":"paint","terrain":"empty_field","region":"Latis_Plains","x":4,"y":26,"w":3,"h":3}

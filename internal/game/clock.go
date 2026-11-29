@@ -15,6 +15,9 @@ const (
 	daySecs  = 24 * hourSecs
 )
 
+// SeasonLength is how long a season lasts.
+const SeasonLength = 3 * daySecs * time.Second
+
 // Season returns the season at the given time. A season lasts three days,
 // counted from the Unix epoch, so the year is twelve days long.
 //
