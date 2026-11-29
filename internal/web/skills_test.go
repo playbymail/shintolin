@@ -28,7 +28,7 @@ func TestSkillsPage(t *testing.T) {
 	}
 	trade := func(action, key string) string {
 		t.Helper()
-		form := url.Values{"action": {action}, "skill": {skill(key)}, "csrf": {csrfOf(t, skillsPage())}}
+		form := url.Values{"action": {action}, "skill": {skill(key)}}
 		rec := sc.post("/skills.cgi", form, sc.cookie)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s %s: status %d", action, key, rec.Code)
@@ -38,17 +38,12 @@ func TestSkillsPage(t *testing.T) {
 	buyForm := func(key, cost string) string {
 		return `<input type="submit" value="Buy: ` + cost + `" />
 	<input type="hidden" name="action" value="buy" />
-	<input type="hidden" name="csrf" value="` + csrfOf(t, skillsPage()) + `" />
 	<input type="hidden" name="skill" value="` + skill(key) + `" />`
 	}
 
-	// Nobody gets in without a session, and nothing is bought without the
-	// CSRF value.
+	// Nobody gets in without a session.
 	wantRedirect(t, sc.get("/skills.cgi", nil), "/index.cgi?msg="+msgBadPassword)
 	wantRedirect(t, sc.post("/skills.cgi", url.Values{"action": {"buy"}, "skill": {skill("foraging")}}, nil), "/index.cgi?msg="+msgBadPassword)
-	if rec := sc.post("/skills.cgi", url.Values{"action": {"buy"}, "skill": {skill("foraging")}}, sc.cookie); rec.Code != http.StatusForbidden {
-		t.Errorf("no csrf: status %d", rec.Code)
-	}
 
 	sc.update(func(tx *store.Tx) error {
 		_, err := tx.GiveXP(sc.ug, data.XPWander, 100)
@@ -100,7 +95,7 @@ func TestSkillsPage(t *testing.T) {
 	wantAll(t, trade("sell", "foraging"), `<i>"Everything new I learn pushes some old stuff out of my brain".</i>  You have forgetten the arts of foraging.</b><br>`,
 		`<h2>Level 0 Wanderer</h2>`, `You have 40 wanderer experience points.`)
 	// An action or a skill that does not exist does nothing.
-	form := url.Values{"action": {"buy"}, "skill": {"999"}, "csrf": {csrfOf(t, skillsPage())}}
+	form := url.Values{"action": {"buy"}, "skill": {"999"}}
 	if rec := sc.post("/skills.cgi", form, sc.cookie); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `<b></b><br>`) {
 		t.Errorf("skill 999: status %d", rec.Code)
 	}
@@ -129,7 +124,6 @@ func TestSkillsPage(t *testing.T) {
 		`<h2>Level 2 Wanderer</h2>`,
 		`<input type="submit" value="Sell" />
 	<input type="hidden" name="action" value="sell" />
-	<input type="hidden" name="csrf" value="`+csrfOf(t, body)+`" />
 	<input type="hidden" name="skill" value="`+skill("butchering")+`" />`,
 	)
 	wantNone(t, body, `value="Buy`, `name="skill" value="`+skill("foraging")+`"`)

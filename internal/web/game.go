@@ -16,10 +16,7 @@ import (
 	"github.com/playbymail/shintolin/internal/store"
 )
 
-const (
-	errNoSession = cerrs.Error("no session")
-	errBadCSRF   = cerrs.Error("bad csrf token")
-)
+const errNoSession = cerrs.Error("no session")
 
 // actionLogOut is the value of the action field that the Log out button
 // sends: its label in lower case, as html_action_form made it.
@@ -36,7 +33,6 @@ const actionLogOut = "log out"
 //     password from the query string as readily.
 //   - After a login the browser is redirected here, so reloading the page
 //     does not post the password again.
-//   - Any other POST must carry the session's CSRF value.
 //   - An action is performed only for a POST. The Ruby performed one from
 //     a link as readily.
 func (s *server) game(w http.ResponseWriter, r *http.Request) {
@@ -64,7 +60,7 @@ func (s *server) game(w http.ResponseWriter, r *http.Request) {
 	var page gamePage
 	loggedOut, redirect := false, ""
 	err := s.cfg.Store.Update(r.Context(), func(tx *store.Tx) error {
-		session, user, err := authenticate(tx, r, tokenHash, now)
+		_, user, err := authenticate(tx, tokenHash, now)
 		if err != nil {
 			return err
 		}
@@ -105,7 +101,7 @@ func (s *server) game(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		turn.Viewer = user
-		page, err = buildGamePage(turn, user, session.CSRF, outcome, r.PostForm)
+		page, err = buildGamePage(turn, user, outcome, r.PostForm)
 		page.Links = s.cfg.Links
 		return err
 	})
@@ -113,8 +109,6 @@ func (s *server) game(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, errNoSession):
 		s.clearSessionCookie(w, r)
 		s.loginFailed(w, r)
-	case errors.Is(err, errBadCSRF):
-		http.Error(w, "Forbidden", http.StatusForbidden)
 	case errors.Is(err, game.ErrBadMove):
 		http.Error(w, "Bad Request", http.StatusBadRequest)
 	case err != nil:
@@ -152,13 +146,11 @@ func actionInput(form url.Values) game.Input {
 	}
 }
 
-// authenticate finds the session of a request and the player it belongs
-// to. With no live session it returns errNoSession, and for a POST that
-// does not carry the session's CSRF value, errBadCSRF. The form of a POST
-// must be parsed already.
+// authenticate finds the session with the given token hash and the player
+// it belongs to. With no live session it returns errNoSession.
 //
 // Ruby: the cookie branch of get_validated_id.
-func authenticate(tx *store.Tx, r *http.Request, tokenHash string, now time.Time) (*store.Session, *store.User, error) {
+func authenticate(tx *store.Tx, tokenHash string, now time.Time) (*store.Session, *store.User, error) {
 	session, err := tx.SessionByTokenHash(tokenHash, now)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, nil, errNoSession
@@ -168,9 +160,6 @@ func authenticate(tx *store.Tx, r *http.Request, tokenHash string, now time.Time
 	user, err := tx.UserByID(session.UserID)
 	if err != nil {
 		return nil, nil, err
-	}
-	if r.Method == http.MethodPost && !sameToken(r.PostForm.Get(csrfField), session.CSRF) {
-		return nil, nil, errBadCSRF
 	}
 	return session, user, nil
 }
@@ -248,7 +237,6 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		return tx.CreateSession(store.Session{
 			TokenHash: hashToken(token),
 			UserID:    user.ID,
-			CSRF:      newToken(),
 			Created:   now,
 			Expires:   now.Add(sessionLifetime),
 		})

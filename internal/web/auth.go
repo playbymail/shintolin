@@ -25,8 +25,6 @@ const (
 	sessionLifetime = 30 * time.Minute
 	// maxPasswordBytes is the longest password bcrypt will hash.
 	maxPasswordBytes = 72
-	// csrfField is the form field that carries the session's CSRF value.
-	csrfField = "csrf"
 )
 
 // HashPassword returns the form of a password that is stored.
@@ -82,7 +80,7 @@ var dummyHash = sync.OnceValue(func() string {
 	return hash
 })
 
-// newToken returns a new unguessable value, for a session or its CSRF field.
+// newToken returns a new unguessable value for a session.
 func newToken() string {
 	return rand.Text()
 }
@@ -91,11 +89,6 @@ func newToken() string {
 func hashToken(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])
-}
-
-// sameToken compares two tokens without leaking where they differ.
-func sameToken(a, b string) bool {
-	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }
 
 // setSessionCookie gives the browser a session token. The cookie has no

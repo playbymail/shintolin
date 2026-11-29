@@ -27,11 +27,11 @@ func (sc *scene) fetch(path string, cookie *http.Cookie) string {
 	return rec.Body.String()
 }
 
-// send posts a form to a page with Ug's session and its CSRF value, and
+// send posts a form to a page with Ug's session, and
 // returns the body of the answer, which must be 200.
 func (sc *scene) send(path string, fields ...string) string {
 	sc.t.Helper()
-	form := url.Values{"csrf": {csrfOf(sc.t, sc.page())}}
+	form := url.Values{}
 	for i := 0; i+1 < len(fields); i += 2 {
 		form.Set(fields[i], fields[i+1])
 	}
@@ -109,7 +109,6 @@ func TestMapPage(t *testing.T) {
 		`<form method="POST" action="game.cgi">`,
 		`<input class="movebutton" type="submit" value="N"/>`,
 		`<input class="movebutton" type="submit" value="Enter"/>`,
-		`<input type="hidden" name="csrf" value="`+csrfOf(t, sc.page())+`" />`,
 	)
 	// Without tracking, nobody and nothing is seen.
 	wantNone(t, body, `wolf`, `person`)
@@ -150,7 +149,6 @@ func TestSettlePage(t *testing.T) {
 		return tx.AddSkill(sc.ug, sc.d.Skills.Key("settling").ID)
 	})
 	body = sc.fetch("/settle.cgi", sc.cookie)
-	csrf := csrfOf(t, sc.page())
 	wantAll(t, body,
 		`<p>This looks like a fine spot to build a settlement. Please choose a name for your new community.</p>`,
 		`<form method='post' action='game.cgi'>`,
@@ -162,9 +160,9 @@ func TestSettlePage(t *testing.T) {
 	// The form does what it says: build sends the player here, and the
 	// form founds the settlement.
 	totem := strconv.Itoa(sc.d.Buildings.Key("totem").ID)
-	rec := sc.post("/game.cgi", url.Values{"action": {"build"}, "building": {totem}, "csrf": {csrf}}, sc.cookie)
+	rec := sc.post("/game.cgi", url.Values{"action": {"build"}, "building": {totem}}, sc.cookie)
 	wantRedirect(t, rec, "/settle.cgi")
-	rec = sc.post("/game.cgi", url.Values{"action": {"settle"}, "text": {"Dunmoor"}, "csrf": {csrf}}, sc.cookie)
+	rec = sc.post("/game.cgi", url.Values{"action": {"settle"}, "text": {"Dunmoor"}}, sc.cookie)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("settle: status %d", rec.Code)
 	}
@@ -250,12 +248,9 @@ func TestProfilePage(t *testing.T) {
 	body = sc.send("/profile.cgi", "id", og, "action", "description", "text", "Smells.")
 	wantAll(t, body, `<h1 class='header'>Og</h1>`, `A rather non-descript individual.`)
 	wantNone(t, body, `Smells.`)
-	// Nor without a session, nor without the CSRF value.
+	// Nor without a session.
 	form := url.Values{"id": {ug}, "action": {"description"}, "text": {"Hacked."}}
 	wantRedirect(t, sc.post("/profile.cgi", form, nil), "/index.cgi?msg="+msgBadPassword)
-	if rec := sc.post("/profile.cgi", form, sc.cookie); rec.Code != http.StatusForbidden {
-		t.Errorf("no csrf: status %d", rec.Code)
-	}
 	wantNone(t, sc.fetch("/profile.cgi?id="+ug, nil), `Hacked.`)
 
 	// A resident may leave from their profile; a dazed one is dazed.
@@ -345,9 +340,7 @@ func TestSettlementPage(t *testing.T) {
 		`<input type='Submit' value='Pledge Support' />`,
 		`class="ally" title="">Og</a>`,
 	)
-	if n, want := strings.Count(body, `name='csrf' value='`+csrfOf(t, sc.page())+`'`), 8; n != want {
-		t.Errorf("%d forms carry the csrf value, want %d", n, want)
-	}
+	wantNone(t, body, `name='csrf'`)
 
 	// The leader's edits.
 	body = sc.send("/settlement.cgi", "id", id, "action", "motto", "text", `Onward & "up"`)
@@ -389,8 +382,7 @@ func TestSettlementPage(t *testing.T) {
 	body = sc.fetch(path, og)
 	wantAll(t, body, `As a resident of Dunmoor, you may support someone for leader.`)
 	wantNone(t, body, `Welcome, Great`, `name='action' value='motto'`)
-	csrf := csrfOf(t, sc.fetch("/game.cgi", og))
-	rec := sc.post("/settlement.cgi", url.Values{"id": {id}, "action": {"motto"}, "text": {"Og rules"}, "csrf": {csrf}}, og)
+	rec := sc.post("/settlement.cgi", url.Values{"id": {id}, "action": {"motto"}, "text": {"Og rules"}}, og)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("a resident's edit: status %d", rec.Code)
 	}
@@ -400,8 +392,7 @@ func TestSettlementPage(t *testing.T) {
 	zc := sc.logIn("Zed", "secret")
 	body = sc.fetch(path, zc)
 	wantNone(t, body, `<form`, `Welcome, Great`, `you may support`)
-	csrf = csrfOf(t, sc.fetch("/game.cgi", zc))
-	rec = sc.post("/settlement.cgi", url.Values{"id": {id}, "action": {"vote"}, "option": {strconv.Itoa(zed)}, "csrf": {csrf}}, zc)
+	rec = sc.post("/settlement.cgi", url.Values{"id": {id}, "action": {"vote"}, "option": {strconv.Itoa(zed)}}, zc)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("an outsider's vote: status %d", rec.Code)
 	}
@@ -413,12 +404,9 @@ func TestSettlementPage(t *testing.T) {
 		return nil
 	})
 
-	// No session, and no CSRF value.
+	// No session.
 	form := url.Values{"id": {id}, "action": {"motto"}, "text": {"Hacked"}}
 	wantRedirect(t, sc.post("/settlement.cgi", form, nil), "/index.cgi?msg="+msgBadPassword)
-	if rec := sc.post("/settlement.cgi", form, sc.cookie); rec.Code != http.StatusForbidden {
-		t.Errorf("no csrf: status %d", rec.Code)
-	}
 
 	// A settlement with no leader has none.
 	sc.update(func(tx *store.Tx) error {
@@ -608,8 +596,7 @@ func TestEditMapPage(t *testing.T) {
 	}
 	forest, grass := strconv.Itoa(sc.d.Terrains.Key("forest").ID), strconv.Itoa(sc.d.Terrains.Key("grassland").ID)
 	midlands := strconv.Itoa(sc.d.Regions.Key("Midlands").ID)
-	rec := sc.post("/edit-map.cgi", url.Values{"action": {"edit"}, "option": {midlands}, "0,0": {forest},
-		"csrf": {csrfOf(t, sc.page())}}, sc.cookie)
+	rec := sc.post("/edit-map.cgi", url.Values{"action": {"edit"}, "option": {midlands}, "0,0": {forest}}, sc.cookie)
 	if rec.Code != http.StatusForbidden {
 		t.Errorf("an edit by a player: status %d", rec.Code)
 	}
@@ -687,11 +674,6 @@ func TestEditMapPage(t *testing.T) {
 	if tile(0, 0).Terrain != want.Terrain || tile(2, 2).Exists {
 		t.Error("an edit with an unknown region was stored")
 	}
-	// Nor without the CSRF value.
-	rec = sc.post("/edit-map.cgi", url.Values{"action": {"edit"}, "option": {midlands}, "2,2": {grass}}, sc.cookie)
-	if rec.Code != http.StatusForbidden || tile(2, 2).Exists {
-		t.Errorf("no csrf: status %d", rec.Code)
-	}
 
 	body = sc.fetch("/terrain.cgi", sc.cookie)
 	wantAll(t, body, "grassland: 1<br>\nforest: 2<br>\nwilderness: 3<br>\n")
@@ -764,10 +746,9 @@ func TestPHPRedirect(t *testing.T) {
 
 func TestCrossOriginProtection(t *testing.T) {
 	sc := newScene(t)
-	csrf := csrfOf(t, sc.page())
 	say := func(header http.Header) int {
 		t.Helper()
-		form := url.Values{"action": {"say"}, "text": {"ug"}, "csrf": {csrf}}
+		form := url.Values{"action": {"say"}, "text": {"ug"}}
 		return sc.do(request{method: http.MethodPost, path: "/game.cgi", form: form, cookie: sc.cookie, header: header}).Code
 	}
 	for name, tc := range map[string]struct {
@@ -787,11 +768,11 @@ func TestCrossOriginProtection(t *testing.T) {
 			t.Errorf("%s: status %d, want %d", name, got, tc.want)
 		}
 	}
-	// A valid session and token do not get a cross-site POST through, on
+	// A valid session does not get a cross-site POST through, on
 	// any page, logged in or not.
 	cross := http.Header{"Sec-Fetch-Site": {"cross-site"}}
 	for _, path := range []string{"/signup.cgi", "/chat.cgi", "/skills.cgi", "/profile.cgi", "/settlement.cgi", "/edit-map.cgi"} {
-		rec := sc.do(request{method: http.MethodPost, path: path, form: url.Values{"csrf": {csrf}}, cookie: sc.cookie, header: cross})
+		rec := sc.do(request{method: http.MethodPost, path: path, form: url.Values{}, cookie: sc.cookie, header: cross})
 		if rec.Code != http.StatusForbidden {
 			t.Errorf("cross-site POST %s: status %d, want 403", path, rec.Code)
 		}

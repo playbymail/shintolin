@@ -45,7 +45,7 @@ It is for trying things out and for tests. `serve` runs on it like any other dat
 ## Playing from the command line
 
 `play` drives the game without the web server.
-It calls the same rules the pages call, so a script does what a browser would, minus the session, the CSRF value and the IP limit.
+It calls the same rules the pages call, so a script does what a browser would, minus the session and the IP limit.
 
 ```sh
 shintolin -env agent play -db :memory: -seed 7 -now 2026-06-01T12:00:00Z script.jsonl

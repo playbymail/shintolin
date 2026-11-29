@@ -25,7 +25,6 @@ func TestChatPage(t *testing.T) {
 		t.Fatalf("GET /chat.cgi: status %d", rec.Code)
 	}
 	body := rec.Body.String()
-	csrf := csrfOf(t, body)
 	wantAll(t, body,
 		`<title>Chat</title>`,
 		`<a class="buttonlink" href="game.cgi">Return</a>`,
@@ -34,13 +33,9 @@ func TestChatPage(t *testing.T) {
 		`maxlength="200"`,
 	)
 
-	// A message needs the CSRF value.
-	if rec := sc.post("/chat.cgi", url.Values{"action": {"chat"}, "text": {"hi"}}, sc.cookie); rec.Code != http.StatusForbidden {
-		t.Errorf("no csrf: status %d", rec.Code)
-	}
 	say := func(text string) {
 		t.Helper()
-		form := url.Values{"action": {"chat"}, "text": {text}, "csrf": {csrf}}
+		form := url.Values{"action": {"chat"}, "text": {text}}
 		wantRedirect(t, sc.post("/chat.cgi", form, sc.cookie), "/chat.cgi")
 	}
 	last := sc.user("Ug").LastAction

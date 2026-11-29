@@ -1353,3 +1353,43 @@ func TestTickLastRun(t *testing.T) {
 		return nil
 	})
 }
+
+// A database made before the CSRF token was removed has a csrf column in
+// sessions, NOT NULL, which InitSchema drops; its sessions survive.
+func TestInitSchemaDropsCSRF(t *testing.T) {
+	s := newStore(t)
+	update(t, s, func(tx *Tx) error {
+		id := addUser(t, tx, "Ug")
+		if err := tx.exec("DROP TABLE sessions"); err != nil {
+			return err
+		}
+		if err := tx.exec(`CREATE TABLE sessions (
+			token_hash TEXT    PRIMARY KEY,
+			user_id    INTEGER NOT NULL REFERENCES users (id),
+			csrf       TEXT    NOT NULL,
+			created    INTEGER NOT NULL,
+			expires    INTEGER NOT NULL
+		) STRICT, WITHOUT ROWID`); err != nil {
+			return err
+		}
+		return tx.exec("INSERT INTO sessions VALUES ('old', ?, 'c', ?, ?)", id, unix(now), unix(now.Add(time.Hour)))
+	})
+
+	if err := s.InitSchema(t.Context()); err != nil {
+		t.Fatalf("InitSchema over the old sessions: %v", err)
+	}
+	update(t, s, func(tx *Tx) error {
+		n, _, err := tx.queryInt("SELECT count(*) FROM pragma_table_info('sessions') WHERE name = 'csrf'")
+		if err != nil || n != 0 {
+			t.Errorf("csrf column still there: %d, %v", n, err)
+		}
+		if _, err := tx.SessionByTokenHash("old", now); err != nil {
+			t.Errorf("the old session was lost: %v", err)
+		}
+		user, err := tx.UserByName("Ug")
+		if err != nil {
+			return err
+		}
+		return tx.CreateSession(Session{TokenHash: "new", UserID: user.ID, Created: now, Expires: now.Add(time.Hour)})
+	})
+}

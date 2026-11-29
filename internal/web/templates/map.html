@@ -1,4 +1,4 @@
-{{define "map"}}<table>{{$csrf := .CSRF}}{{range .Map}}
+{{define "map"}}<table>{{range .Map}}
 	<tr>
 {{range .}}		<td class="map" style="background-image:url('{{.Image}}')">{{with .Edit}}<div class="small">{{.Region}}</div><input type="text" class="text" name="{{.Name}}" maxlength="3" style="width:3em" value="{{.Value}}" /><br>{{end}}{{with .Move}}
 			<form method="POST" action="game.cgi">
@@ -7,7 +7,6 @@
 				<input type="hidden" name="x" value="{{.X}}" />
 				<input type="hidden" name="y" value="{{.Y}}" />
 				<input type="hidden" name="z" value="{{.Z}}" />
-				<input type="hidden" name="csrf" value="{{$csrf}}" />
 			</form>{{end}}{{if .Building}}<span class="mapdata" style="color:#990000">{{.Building}}</span><br>{{end}}{{range .Animals}}<span class="mapdata" style="color:#0000BB">{{.}}</span><br>{{end}}{{if .People}}<span class="mapdata">{{.People}}</span>{{end}}
 		</td>
 {{end}}	</tr>

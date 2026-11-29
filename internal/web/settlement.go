@@ -16,7 +16,6 @@ import (
 
 // settlementPage is what settlement.html lays out.
 type settlementPage struct {
-	CSRF  string
 	Found bool
 	ID    int
 	Name  string
@@ -57,7 +56,6 @@ type settlementEdit struct {
 	Value     string
 	MaxLength int
 	ID        int
-	CSRF      string
 }
 
 // settlement shows a settlement's page to anyone. Its leader may change
@@ -67,7 +65,7 @@ type settlementEdit struct {
 // Settlement#inhabitant_links, Settlement#leader_link and
 // Settlement#population. Differences:
 //
-//   - A change or a vote is a POST from a session, with its CSRF value.
+//   - A change or a vote is a POST from a session.
 //   - The description is stored as typed and escaped when shown; the
 //     picture and the website must be http or https addresses.
 //   - A new name is checked as settle checks one, and the leader is told
@@ -121,7 +119,6 @@ func (s *server) settlement(w http.ResponseWriter, r *http.Request) {
 		}
 
 		page.Found, page.ID, page.Name, page.Motto, page.Title = true, st.ID, st.Name, st.Motto, st.Title
-		page.CSRF = csrfOfSession(session)
 		page.Website = game.ExternalURL(st.Website)
 		page.SignupLink = r.Host + "/index.cgi?settlement=" + strconv.Itoa(st.ID)
 		desc, err := t.SettlementDescription(st)
@@ -139,7 +136,7 @@ func (s *server) settlement(w http.ResponseWriter, r *http.Request) {
 			edit := func(label, note, action, value string, maxLength int) {
 				page.Edits = append(page.Edits, settlementEdit{
 					Label: template.HTML(label), Note: note, Action: action, Value: value,
-					MaxLength: maxLength, ID: st.ID, CSRF: page.CSRF,
+					MaxLength: maxLength, ID: st.ID,
 				})
 			}
 			edit("Edit name:", "", game.EditName, st.Name, game.MaxSettlementName)

@@ -59,7 +59,7 @@ func TestCraftAndBuildForms(t *testing.T) {
 		sc.setTile(tx, 6, 9, "grassland", "hut", 30)
 		return nil
 	})
-	form := url.Values{"action": {"build"}, "building": {building("totem")}, "csrf": {csrfOf(t, sc.page())}}
+	form := url.Values{"action": {"build"}, "building": {building("totem")}}
 	rec := sc.post("/game.cgi", form, sc.cookie)
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/settle.cgi" {
 		t.Errorf("building a totem pole: status %d, Location %q", rec.Code, rec.Header().Get("Location"))

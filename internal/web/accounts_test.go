@@ -147,17 +147,6 @@ func (s *site) logIn(name, password string) *http.Cookie {
 	return c
 }
 
-// csrfOf digs the CSRF value out of a game page.
-func csrfOf(t *testing.T, body string) string {
-	t.Helper()
-	_, after, ok := strings.Cut(body, `name="csrf" value="`)
-	if !ok {
-		t.Fatalf("no csrf field in:\n%s", body)
-	}
-	value, _, _ := strings.Cut(after, `"`)
-	return value
-}
-
 func (s *site) user(name string) *store.User {
 	s.t.Helper()
 	var u *store.User
@@ -456,7 +445,7 @@ func TestSignUpLogInLogOut(t *testing.T) {
 	}
 
 	// Log out.
-	form := url.Values{"action": {"log out"}, "csrf": {csrfOf(t, body)}}
+	form := url.Values{"action": {"log out"}}
 	rec = s.post("/game.cgi", form, cookie)
 	wantRedirect(t, rec, "/index.cgi")
 	if c := sessionCookieOf(rec); c == nil || c.MaxAge >= 0 {
@@ -497,40 +486,31 @@ func TestLoginFailures(t *testing.T) {
 	}
 }
 
-func TestCSRF(t *testing.T) {
+// A forged log out does nothing, and a real one needs no token from the
+// page: http.CrossOriginProtection tells them apart.
+func TestForgedLogOut(t *testing.T) {
 	s := newSite(t, Config{})
 	s.signUp("Ug", "secret")
 	cookie := s.logIn("Ug", "secret")
-	csrf := csrfOf(t, s.get("/game.cgi", cookie).Body.String())
+	logOut := url.Values{"action": {"log out"}}
 
-	for _, form := range []url.Values{
-		{"action": {"log out"}},
-		{"action": {"log out"}, "csrf": {""}},
-		{"action": {"log out"}, "csrf": {csrf + "x"}},
-		{"action": {"refresh"}},
+	for name, header := range map[string]http.Header{
+		"cross site":     {"Sec-Fetch-Site": {"cross-site"}},
+		"origin differs": {"Origin": {"https://evil.example"}},
 	} {
-		if rec := s.post("/game.cgi", form, cookie); rec.Code != http.StatusForbidden {
-			t.Errorf("POST %v: status %d, want 403", form, rec.Code)
+		rec := s.do(request{method: http.MethodPost, path: "/game.cgi", form: logOut, cookie: cookie, header: header})
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("%s: status %d, want 403", name, rec.Code)
 		}
 	}
-	// The session survived all of that.
 	if rec := s.get("/game.cgi", cookie); rec.Code != http.StatusOK {
-		t.Errorf("session lost: status %d", rec.Code)
-	}
-	// With the token, a POST other than log out shows the game.
-	if rec := s.post("/game.cgi", url.Values{"action": {"refresh"}, "csrf": {csrf}}, cookie); rec.Code != http.StatusOK {
-		t.Errorf("POST refresh: status %d, want 200", rec.Code)
+		t.Fatalf("session lost to a forged log out: status %d", rec.Code)
 	}
 
-	// Two sessions have different tokens, and one's does not work for the other.
-	other := s.logIn("Ug", "secret")
-	otherCSRF := csrfOf(t, s.get("/game.cgi", other).Body.String())
-	if otherCSRF == csrf {
-		t.Error("two sessions share a CSRF token")
-	}
-	if rec := s.post("/game.cgi", url.Values{"action": {"log out"}, "csrf": {otherCSRF}}, cookie); rec.Code != http.StatusForbidden {
-		t.Errorf("another session's token was accepted: status %d", rec.Code)
-	}
+	rec := s.do(request{method: http.MethodPost, path: "/game.cgi", form: logOut, cookie: cookie,
+		header: http.Header{"Sec-Fetch-Site": {"same-origin"}}})
+	wantRedirect(t, rec, "/index.cgi")
+	wantRedirect(t, s.get("/game.cgi", cookie), "/index.cgi?msg=bad_pw")
 }
 
 func TestSessionExpiry(t *testing.T) {
@@ -692,10 +672,9 @@ func TestIPLimit(t *testing.T) {
 	}
 
 	// A limited player can still log out.
-	csrf := csrfOf(t, page(ug, home))
 	wantRedirect(t, s.do(request{
 		method: http.MethodPost, path: "/game.cgi", cookie: ug, remoteAddr: home,
-		form: url.Values{"action": {"log out"}, "csrf": {csrf}},
+		form: url.Values{"action": {"log out"}},
 	}), "/index.cgi")
 
 	// The daily tick resets the count.

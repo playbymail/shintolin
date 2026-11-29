@@ -2,7 +2,6 @@
 <form action="edit-map.cgi" method="post" style="display:inline" >
 	<input type="submit" value="{{.Label}}" />
 	<input type="hidden" name="action" value="{{.Action}}" />
-	<input type="hidden" name="csrf" value="{{.Page.CSRF}}" />
 	<input type="hidden" name="x" value="{{.Page.X}}" />
 	<input type="hidden" name="y" value="{{.Page.Y}}" />
 	<input type="hidden" name="size" value="{{.Page.Size}}" />
@@ -22,7 +21,6 @@
 <form action="edit-map.cgi" method="post">
 <input type="Submit" value="Update" />
 <input type="hidden" name="action" value="edit" />
-<input type="hidden" name="csrf" value="{{.CSRF}}" />
 <input type="hidden" name="x" value="{{.X}}" />
 <input type="hidden" name="y" value="{{.Y}}" />
 <input type="hidden" name="size" value="{{.Size}}" />

@@ -2,7 +2,6 @@
 <form action="game.cgi" method="post" {{if .Inline}}style="display:inline" {{end}}>
 	<input type="submit" value="{{.Label}}" />
 	<input type="hidden" name="action" value="{{.Action}}" />
-	<input type="hidden" name="csrf" value="{{.CSRF}}" />
 {{range .Parts}}{{if .Select}}
 	<select name="{{.Select.Name}}"{{if .Select.Wide}} style="width:10em"{{end}}>
 {{range .Select.Options}}		<option {{if .Selected}}selected="yes" {{end}}value="{{.Value}}">{{.Label}}</option>
@@ -45,7 +44,6 @@ Level: <b>{{.Level}}</b>&nbsp;&nbsp;<b>XP:</b> Wanderer: <b>{{.WanderXP}}</b> He
 <form action="game.cgi" method="post" style="display:inline" >
 	<input type="submit" value="Log out" />
 	<input type="hidden" name="action" value="log out" />
-	<input type="hidden" name="csrf" value="{{.CSRF}}" />
 </form>
 
 </div>

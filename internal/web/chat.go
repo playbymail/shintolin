@@ -19,7 +19,6 @@ const chatLines = 100
 
 // chatPage is what chat.html lays out.
 type chatPage struct {
-	CSRF      string
 	MaxLength int
 	// Chats are the messages, newest first, each the HTML that
 	// game.DescribeMessage made.
@@ -34,7 +33,7 @@ type chatPage struct {
 // player's last action. Differences:
 //
 //   - The page does not take a login; only game.cgi does.
-//   - A message must be posted with the session's CSRF value.
+//   - A message must be posted.
 //   - After a message the browser is redirected here, so reloading the
 //     page does not say it again.
 func (s *server) chat(w http.ResponseWriter, r *http.Request) {
@@ -51,7 +50,7 @@ func (s *server) chat(w http.ResponseWriter, r *http.Request) {
 
 	page := chatPage{MaxLength: game.MaxTextLength}
 	err := s.cfg.Store.Update(r.Context(), func(tx *store.Tx) error {
-		session, user, err := authenticate(tx, r, tokenHash, now)
+		_, user, err := authenticate(tx, tokenHash, now)
 		if err != nil {
 			return err
 		}
@@ -66,7 +65,6 @@ func (s *server) chat(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 
-		page.CSRF = session.CSRF
 		chats, err := tx.ChatMessages(chatLines)
 		if err != nil {
 			return err
@@ -84,8 +82,6 @@ func (s *server) chat(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, errNoSession):
 		s.clearSessionCookie(w, r)
 		s.loginFailed(w, r)
-	case errors.Is(err, errBadCSRF):
-		http.Error(w, "Forbidden", http.StatusForbidden)
 	case err != nil:
 		s.fail(w, r, err)
 	case r.Method == http.MethodPost:

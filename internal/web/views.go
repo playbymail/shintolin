@@ -28,7 +28,6 @@ import (
 // Ruby: the constants game.cgi set before loading game_display.rb.
 type gamePage struct {
 	Links Links
-	CSRF  string
 
 	LocationBar template.HTML
 	Map         [][]mapTile
@@ -106,7 +105,6 @@ type actionForm struct {
 	Action string
 	Inline bool
 	Parts  []formPart
-	CSRF   string
 }
 
 // formPart is one piece of a form: exactly one of the fields is set.
@@ -166,7 +164,6 @@ type screen struct {
 	turn *game.Turn
 	user *store.User
 	tile store.Tile
-	csrf string
 	// held maps an item id to how many of it the player carries.
 	held map[int]int
 	// stickyItem and stickyTarget are the item and the target the player
@@ -181,14 +178,14 @@ type screen struct {
 // that came with the request.
 //
 // Ruby: the end of game.cgi.
-func buildGamePage(t *game.Turn, u *store.User, csrf, outcome string, posted url.Values) (gamePage, error) {
-	page := gamePage{CSRF: csrf, Outcome: template.HTML(outcome), MaxIPHits: game.MaxIPHits}
+func buildGamePage(t *game.Turn, u *store.User, outcome string, posted url.Values) (gamePage, error) {
+	page := gamePage{Outcome: template.HTML(outcome), MaxIPHits: game.MaxIPHits}
 
 	tile, err := t.Tx.Tile(u.X, u.Y)
 	if err != nil {
 		return page, err
 	}
-	sc := &screen{turn: t, user: u, tile: tile, csrf: csrf, held: make(map[int]int),
+	sc := &screen{turn: t, user: u, tile: tile, held: make(map[int]int),
 		stickyTarget: posted.Get("target")}
 	sc.stickyItem, _ = strconv.Atoi(posted.Get("item"))
 
@@ -429,7 +426,7 @@ func (sc *screen) moveButton(tile store.Tile, terrain *data.Terrain) (*moveButto
 
 // form makes an action form. Ruby: html_action_form.
 func (sc *screen) form(label, ap string, inline bool, parts ...formPart) actionForm {
-	f := actionForm{Label: label, Action: strings.ToLower(label), Inline: inline, Parts: parts, CSRF: sc.csrf}
+	f := actionForm{Label: label, Action: strings.ToLower(label), Inline: inline, Parts: parts}
 	if ap != "" {
 		f.Label += ": " + ap
 	}

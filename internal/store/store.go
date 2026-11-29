@@ -106,6 +106,11 @@ func (s *Store) InitSchema(ctx context.Context) error {
 			return fmt.Errorf("apply schema: %w", err)
 		}
 	}
+	for _, c := range droppedColumns {
+		if err := dropColumn(conn, c.table, c.column); err != nil {
+			return fmt.Errorf("apply schema: %w", err)
+		}
+	}
 	return nil
 }
 
@@ -116,18 +121,43 @@ var addedColumns = []struct{ table, column, definition string }{
 	{"users", "is_admin", "INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1))"},
 }
 
+// droppedColumns lists the columns that schema.sql lost after databases
+// were already in use, which InitSchema drops from a database that still
+// has them.
+var droppedColumns = []struct{ table, column string }{
+	// The per-session CSRF value, removed at the end of cutover:
+	// http.CrossOriginProtection is the check now (PORTING.md section 5.5).
+	{"sessions", "csrf"},
+}
+
 // addColumn adds a column to a table that lacks it. The names are fixed
 // strings from addedColumns, never input.
 func addColumn(conn *sqlite.Conn, table, column, definition string) error {
+	found, err := hasColumn(conn, table, column)
+	if err != nil || found {
+		return err
+	}
+	return sqlitex.Execute(conn, "ALTER TABLE "+table+" ADD COLUMN "+column+" "+definition, nil)
+}
+
+// hasColumn reports whether a table has a column.
+func hasColumn(conn *sqlite.Conn, table, column string) (bool, error) {
 	found := false
 	err := sqlitex.Execute(conn, "SELECT 1 FROM pragma_table_info(?) WHERE name = ?", &sqlitex.ExecOptions{
 		Args:       []any{table, column},
 		ResultFunc: func(*sqlite.Stmt) error { found = true; return nil },
 	})
-	if err != nil || found {
+	return found, err
+}
+
+// dropColumn drops a column from a table that has it. The names are fixed
+// strings from droppedColumns, never input.
+func dropColumn(conn *sqlite.Conn, table, column string) error {
+	found, err := hasColumn(conn, table, column)
+	if err != nil || !found {
 		return err
 	}
-	return sqlitex.Execute(conn, "ALTER TABLE "+table+" ADD COLUMN "+column+" "+definition, nil)
+	return sqlitex.Execute(conn, "ALTER TABLE "+table+" DROP COLUMN "+column, nil)
 }
 
 // Tx is an open transaction. Its methods are the queries. A Tx is valid

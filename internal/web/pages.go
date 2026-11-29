@@ -22,9 +22,8 @@ const errForbidden = cerrs.Error("forbidden")
 
 // asPlayer runs fn for the logged-in player of a request, in a write
 // transaction, with the player as the turn's viewer. It reads the form of
-// a POST, which must carry the session's CSRF value, and keeps the session
-// alive. If there is no session, or fn fails, it answers the request and
-// returns false; otherwise the caller answers.
+// a POST and keeps the session alive. If there is no session, or fn fails,
+// it answers the request and returns false; otherwise the caller answers.
 //
 // Ruby: get_validated_id, on the pages that need a player.
 func (s *server) asPlayer(w http.ResponseWriter, r *http.Request, fn func(t *game.Turn, session *store.Session) error) bool {
@@ -39,7 +38,7 @@ func (s *server) asPlayer(w http.ResponseWriter, r *http.Request, fn func(t *gam
 	tokenHash := hashToken(token)
 	now := s.cfg.Now()
 	err := s.cfg.Store.Update(r.Context(), func(tx *store.Tx) error {
-		session, user, err := authenticate(tx, r, tokenHash, now)
+		session, user, err := authenticate(tx, tokenHash, now)
 		if err != nil {
 			return err
 		}
@@ -67,9 +66,9 @@ func (s *server) asAdmin(w http.ResponseWriter, r *http.Request, fn func(t *game
 // asVisitor runs fn for whoever sent a request to a page that anyone may
 // see. A GET runs in a read transaction; the turn's viewer is the player
 // if the browser is logged in and nil if it is not, and session is nil
-// with it. A POST changes something, so it needs a session and its CSRF
-// value as asPlayer does, and runs in a write transaction. If fn fails,
-// asVisitor answers the request and returns false.
+// with it. A POST changes something, so it needs a session as asPlayer
+// does, and runs in a write transaction. If fn fails, asVisitor answers
+// the request and returns false.
 //
 // Ruby: get_validated_id, on the pages that showed themselves to anyone
 // and their forms to some.
@@ -82,7 +81,7 @@ func (s *server) asVisitor(w http.ResponseWriter, r *http.Request, fn func(t *ga
 		turn := &game.Turn{Tx: tx, Data: s.cfg.Data, Now: now, Rand: s.cfg.Rand}
 		var session *store.Session
 		if token := sessionToken(r); token != "" {
-			found, user, err := authenticate(tx, r, hashToken(token), now)
+			found, user, err := authenticate(tx, hashToken(token), now)
 			switch {
 			case err == nil:
 				session, turn.Viewer = found, user
@@ -105,7 +104,7 @@ func (s *server) refused(w http.ResponseWriter, r *http.Request, err error) bool
 	case errors.Is(err, errNoSession):
 		s.clearSessionCookie(w, r)
 		s.loginFailed(w, r)
-	case errors.Is(err, errBadCSRF), errors.Is(err, errForbidden):
+	case errors.Is(err, errForbidden):
 		http.Error(w, "Forbidden", http.StatusForbidden)
 	default:
 		s.fail(w, r, err)
@@ -118,15 +117,6 @@ func (s *server) refused(w http.ResponseWriter, r *http.Request, err error) bool
 func formInt(r *http.Request, name string) int {
 	n, _ := strconv.Atoi(strings.TrimSpace(r.FormValue(name)))
 	return n
-}
-
-// csrfOfSession returns the CSRF value for the forms of a page, or "" for
-// a visitor, who is shown no forms.
-func csrfOfSession(session *store.Session) string {
-	if session == nil {
-		return ""
-	}
-	return session.CSRF
 }
 
 // redirectPHP sends requests for the pages of the PHP version that came

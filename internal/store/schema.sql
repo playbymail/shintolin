@@ -179,7 +179,6 @@ CREATE TABLE IF NOT EXISTS writings (
 CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT    PRIMARY KEY,
     user_id    INTEGER NOT NULL REFERENCES users (id),
-    csrf       TEXT    NOT NULL,
     created    INTEGER NOT NULL,
     expires    INTEGER NOT NULL
 ) STRICT, WITHOUT ROWID;

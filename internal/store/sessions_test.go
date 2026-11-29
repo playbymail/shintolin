@@ -13,14 +13,14 @@ func TestSessions(t *testing.T) {
 	s := newStore(t)
 	update(t, s, func(tx *Tx) error {
 		id := addUser(t, tx, "Ug")
-		want := Session{TokenHash: "abc", UserID: id, CSRF: "csrf", Created: now, Expires: now.Add(30 * time.Minute)}
+		want := Session{TokenHash: "abc", UserID: id, Created: now, Expires: now.Add(30 * time.Minute)}
 		if err := tx.CreateSession(want); err != nil {
 			return err
 		}
 		if err := tx.CreateSession(want); err == nil {
 			t.Error("a second session with the same token was stored")
 		}
-		if err := tx.CreateSession(Session{TokenHash: "x", UserID: id + 1, CSRF: "c", Created: now, Expires: now}); err == nil {
+		if err := tx.CreateSession(Session{TokenHash: "x", UserID: id + 1, Created: now, Expires: now}); err == nil {
 			t.Error("a session for a user who does not exist was stored")
 		}
 
@@ -47,7 +47,7 @@ func TestSessions(t *testing.T) {
 			t.Errorf("after ExtendSession = %+v, %v", got, err)
 		}
 
-		if err := tx.CreateSession(Session{TokenHash: "old", UserID: id, CSRF: "c", Created: now, Expires: now}); err != nil {
+		if err := tx.CreateSession(Session{TokenHash: "old", UserID: id, Created: now, Expires: now}); err != nil {
 			return err
 		}
 		if err := tx.DeleteExpiredSessions(now); err != nil {

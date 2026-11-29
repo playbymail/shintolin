@@ -23,7 +23,6 @@
     <textarea rows='5' cols='40' name='text' maxlength='{{.MaxDescription}}'>{{.EditDescription}}</textarea>
     <br><br>
     <input type='hidden' name='action' value='description' />
-    <input type='hidden' name='csrf' value='{{.CSRF}}' />
     <input type='hidden' name='id' value='{{.ID}}' />
     <input type='submit' value='Submit' />
   </form>
@@ -34,7 +33,6 @@
     <br>
     <input type='text' class='text' name='text' maxlength='{{.MaxURL}}' style='width:300px' value='{{.EditImage}}'/>
     <input type='hidden' name='action' value='image' />
-    <input type='hidden' name='csrf' value='{{.CSRF}}' />
     <input type='hidden' name='id' value='{{.ID}}' />
     <input type='submit' value='Submit' />
     <br>
@@ -56,7 +54,6 @@
 <form action="game.cgi" method="post" style="display:inline" >
 	<input type="submit" value="Leave Settlement" />
 	<input type="hidden" name="action" value="leave settlement" />
-	<input type="hidden" name="csrf" value="{{.CSRF}}" />
 </form>
 {{end}}	</td>
       </tr>

@@ -168,19 +168,18 @@ func TestGameScreen(t *testing.T) {
 		`selected="yes"`,
 	)
 
-	// Every form carries the session's CSRF value.
-	csrf := csrfOf(t, body)
-	if forms, fields := strings.Count(body, "<form"), strings.Count(body, `name="csrf" value="`+csrf+`"`); forms != fields || forms < 15 {
-		t.Errorf("%d forms, %d with the csrf value", forms, fields)
+	// The forms carry no token: http.CrossOriginProtection guards them.
+	if forms := strings.Count(body, "<form"); forms < 15 {
+		t.Errorf("%d forms, want at least 15", forms)
 	}
+	wantNone(t, body, `name="csrf"`)
 }
 
 // What the player chose stays chosen on the page that answers the request.
 func TestGameScreenKeepsSelection(t *testing.T) {
 	sc := newScene(t)
-	csrf := csrfOf(t, sc.page())
 	rec := sc.post("/game.cgi", url.Values{
-		"action": {"refresh"}, "csrf": {csrf}, "item": {"23"}, "target": {"2:user"},
+		"action": {"refresh"}, "item": {"23"}, "target": {"2:user"},
 	}, sc.cookie)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d", rec.Code)
@@ -193,7 +192,7 @@ func TestGameScreenKeepsSelection(t *testing.T) {
 	wantNone(t, body, `<option selected="yes" value="0:user">`)
 
 	// An action that is not ported yet shows the screen, as refresh does.
-	rec = sc.post("/game.cgi", url.Values{"action": {"chop tree"}, "csrf": {csrf}}, sc.cookie)
+	rec = sc.post("/game.cgi", url.Values{"action": {"chop tree"}}, sc.cookie)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `value="Search"`) {
 		t.Errorf("an unported action: status %d", rec.Code)
 	}
@@ -202,7 +201,7 @@ func TestGameScreenKeepsSelection(t *testing.T) {
 // act posts an action as Ug and returns the page that answers it.
 func (sc *scene) act(action string, fields ...string) string {
 	sc.t.Helper()
-	form := url.Values{"action": {action}, "csrf": {csrfOf(sc.t, sc.page())}}
+	form := url.Values{"action": {action}}
 	for i := 0; i+1 < len(fields); i += 2 {
 		form.Set(fields[i], fields[i+1])
 	}
@@ -275,20 +274,15 @@ func TestGameActions(t *testing.T) {
 
 func TestGameActionsRefused(t *testing.T) {
 	sc := newScene(t)
-	csrf := csrfOf(t, sc.page())
 	north := url.Values{"action": {"move"}, "x": {"0"}, "y": {"-1"}, "z": {"0"}}
 
-	// Without the CSRF value nothing is done.
-	if rec := sc.post("/game.cgi", north, sc.cookie); rec.Code != http.StatusForbidden {
-		t.Errorf("no csrf: status %d", rec.Code)
-	}
-	// Nor from a link.
-	rec := sc.get("/game.cgi?action=move&x=0&y=-1&z=0&csrf="+csrf, sc.cookie)
+	// Nothing is done from a link.
+	rec := sc.get("/game.cgi?action=move&x=0&y=-1&z=0", sc.cookie)
 	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "You head") {
 		t.Errorf("a GET: status %d", rec.Code)
 	}
 	// A move of more than a step is a bad request, and changes nothing.
-	far := url.Values{"action": {"move"}, "x": {"3"}, "csrf": {csrf}}
+	far := url.Values{"action": {"move"}, "x": {"3"}}
 	if rec := sc.post("/game.cgi", far, sc.cookie); rec.Code != http.StatusBadRequest {
 		t.Errorf("a long move: status %d", rec.Code)
 	}
@@ -301,7 +295,6 @@ func TestGameActionsRefused(t *testing.T) {
 		_, err := tx.ChangeAP(sc.ug, -1000)
 		return err
 	})
-	north.Set("csrf", csrf)
 	rec = sc.post("/game.cgi", north, sc.cookie)
 	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "You head") {
 		t.Errorf("no ap: status %d", rec.Code)
@@ -372,7 +365,6 @@ func TestGameScreenInside(t *testing.T) {
 		`<option value="5,9:building">the hut</option>`,
 	)
 	// Og and the wolf are outside: out of sight and out of reach.
-	// The pieces are whole tags: the random csrf value can hold any letters.
 	wantNone(t, body, "wolf", ">Og<", "person", `value="N"`, `value="NW"`, `value="Say"`, "Standing here")
 	if n := strings.Count(body, `class="movebutton"`); n != 1 {
 		t.Errorf("%d move buttons inside, want 1", n)

@@ -19,32 +19,29 @@ type Session struct {
 	// browser's cookie, never the token itself.
 	TokenHash string
 	UserID    int
-	// CSRF is the value every form posted in this session must carry.
-	CSRF    string
-	Created time.Time
-	Expires time.Time
+	Created   time.Time
+	Expires   time.Time
 }
 
 // CreateSession stores a new session.
 func (tx *Tx) CreateSession(s Session) error {
-	return tx.exec(`INSERT INTO sessions (token_hash, user_id, csrf, created, expires)
-		VALUES (?, ?, ?, ?, ?)`,
-		s.TokenHash, s.UserID, s.CSRF, unix(s.Created), unix(s.Expires))
+	return tx.exec(`INSERT INTO sessions (token_hash, user_id, created, expires)
+		VALUES (?, ?, ?, ?)`,
+		s.TokenHash, s.UserID, unix(s.Created), unix(s.Expires))
 }
 
 // SessionByTokenHash returns the session with the given token hash. A
 // session that has expired by now is not found.
 func (tx *Tx) SessionByTokenHash(tokenHash string, now time.Time) (*Session, error) {
 	var s *Session
-	err := tx.query(`SELECT token_hash, user_id, csrf, created, expires FROM sessions
+	err := tx.query(`SELECT token_hash, user_id, created, expires FROM sessions
 		WHERE token_hash = ? AND expires > ?`,
 		func(stmt *sqlite.Stmt) error {
 			s = &Session{
 				TokenHash: stmt.ColumnText(0),
 				UserID:    stmt.ColumnInt(1),
-				CSRF:      stmt.ColumnText(2),
-				Created:   fromUnix(stmt.ColumnInt64(3)),
-				Expires:   fromUnix(stmt.ColumnInt64(4)),
+				Created:   fromUnix(stmt.ColumnInt64(2)),
+				Expires:   fromUnix(stmt.ColumnInt64(3)),
 			}
 			return nil
 		}, tokenHash, unix(now))

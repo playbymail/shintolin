@@ -18,7 +18,6 @@ const noneHTML = template.HTML("<i>None</i>")
 
 // profilePage is what profile.html lays out.
 type profilePage struct {
-	CSRF  string
 	Found bool
 	ID    int
 	Name  string
@@ -52,8 +51,8 @@ type profilePage struct {
 // Ruby: profile.cgi, with User#donated?, User#joined and User#lastrevive.
 // Differences:
 //
-//   - A change is a POST from the player's own session, with its CSRF
-//     value. The Ruby took one from a link.
+//   - A change is a POST from the player's own session. The Ruby took
+//     one from a link.
 //   - The description is stored as typed and escaped when shown, and the
 //     picture must be an http or https address; anything else shows the
 //     cave painting.
@@ -83,7 +82,6 @@ func (s *server) profile(w http.ResponseWriter, r *http.Request) {
 		}
 
 		page.Found, page.ID, page.Name, page.Own = true, u.ID, u.Name, own
-		page.CSRF = csrfOfSession(session)
 		page.EditDescription, page.EditImage = acct.Description, acct.Image
 		desc := acct.Description
 		if desc == "" {

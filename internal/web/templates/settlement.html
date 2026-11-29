@@ -4,7 +4,6 @@
     <br>
     <input type='text' class='text' name='text' maxlength='{{.MaxLength}}' style='width:300px' value='{{.Value}}'/>
     <input type='hidden' name='action' value='{{.Action}}' />
-    <input type='hidden' name='csrf' value='{{.CSRF}}' />
     <input type='hidden' name='id' value='{{.ID}}' />
     <input type='submit' value='Submit' />{{if .Note}}
     <br>
@@ -45,7 +44,6 @@
     <textarea rows='5' cols='40' name='text' maxlength='{{.MaxDescription}}'>{{.EditDescription}}</textarea>
     <br><br>
     <input type='hidden' name='action' value='description' />
-    <input type='hidden' name='csrf' value='{{.CSRF}}' />
     <input type='hidden' name='id' value='{{.ID}}' />
     <input type='submit' value='Submit' />
   </form>
@@ -58,7 +56,6 @@
     No: <input type='radio' name='option' value='0'><br>
     <input type='hidden' name='id' value='{{.ID}}' />
     <input type='hidden' name='action' value='allow_new_users' />
-    <input type='hidden' name='csrf' value='{{.CSRF}}' />
     <input type='submit' value='Submit' />
   </form>
   </div>
@@ -105,7 +102,6 @@
 {{end}}	</select>
     <input type='hidden' name='id' value='{{.ID}}' />
     <input type='hidden' name='action' value='vote' />
-    <input type='hidden' name='csrf' value='{{.CSRF}}' />
     <input type='Submit' value='Pledge Support' />
     </form>
   </div>

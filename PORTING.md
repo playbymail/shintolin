@@ -249,6 +249,7 @@ As built in phase 7:
 - Login stays a POST of `username` and `password` to `/game.cgi`.
   Logout deletes the session (the current `logout` only redirects).
 - Mutating requests must be POST with a per-session CSRF token in the forms.
+  Built so, and the token removed again at cutover (0.23.0): `http.CrossOriginProtection`, below, does the same job.
   `html_action_form` already generates POST forms, so this is one hidden field in one template.
   The move buttons and the profile/settlement edit forms need checking.
 - `ip_hit` allows 330 game requests per IP per day, reset by the daily tick, with donors exempt.
@@ -257,16 +258,17 @@ As built in phase 7:
 - Admin pages need an `is_admin` column on `users`, set through the CLI.
   Done in phase 7: `shintolin admin set-admin <player>`.
   `asAdmin` in `internal/web/pages.go` answers 403 to a player who is not one, and sends a browser with no session to the login page.
-- The pages of phase 7 use three wrappers in `internal/web/pages.go`: `asVisitor` (anyone may read; a POST needs a session and its CSRF value), `asPlayer` and `asAdmin`.
+- The pages of phase 7 use three wrappers in `internal/web/pages.go`: `asVisitor` (anyone may read; a POST needs a session), `asPlayer` and `asAdmin`.
   Reading a page does not move `lastaction`; only `game.cgi` does.
 - Since 0.15.0 the whole mux is wrapped in `http.CrossOriginProtection` (`NewHandler` in `internal/web/web.go`).
   It answers 403 to a POST whose `Sec-Fetch-Site` header is not `same-origin` or `none`, or, without that header, whose `Origin` does not match `Host`.
   A request with neither header is let through, since no browser of the last several years sends one; GET, HEAD and OPTIONS always are.
-  The per-session token is still checked as well, and is removed at the end of phase 8.
+  The per-session token was checked as well until 0.23.0, when it was removed: the hidden fields, the check in `authenticate`, and the `csrf` column of `sessions`, which `InitSchema` drops from an older database.
+  No GET changes anything a player did: a GET of `game.cgi` counts an IP hit, marks the player active and extends the session, as every view of it did in the original.
 
 As built in phase 3:
 
-- The cookie is still named `shintolin`. It holds a random token and has no expiry of its own; the `sessions` row holds the SHA-256 of the token, the CSRF value and the expiry.
+- The cookie is still named `shintolin`. It holds a random token and has no expiry of its own; the `sessions` row holds the SHA-256 of the token and the expiry (and held the CSRF value until 0.23.0).
   A session lasts 30 minutes from its last use, the lifetime the Ruby gave its login cookie.
 - The cookie is marked `Secure` when the request came over HTTPS, which behind a proxy means `-trust-proxy` and `X-Forwarded-Proto: https`.
 - A successful login redirects to `GET /game.cgi`, so a reload does not post the password again.
@@ -351,6 +353,7 @@ Each phase ends with something that runs.
    Last of all, take the CSRF token out of the front end: the hidden `csrf` field of every form, the view fields that feed it, the check in `authenticate` (`errBadCSRF`), the `csrf` column of `sessions`, the tests that send it, and the rule in `CLAUDE.md`.
    `http.CrossOriginProtection` has guarded every POST since 0.15.0 (section 5.5), so the token is a second check of the same thing.
    Before removing it, confirm that no GET changes state and that the proxy in front of the server passes `Host`, `Origin` and `Sec-Fetch-Site` through unchanged.
+   Done at 0.23.0: the staging proxy was confirmed to pass the three headers unchanged.
 
 Phase 5 is roughly half the work.
 Phases 6 and 7 are independent of each other and can be done in either order.
@@ -417,7 +420,7 @@ Fix (crashes, dead code, security):
 - `move` threw `bad number` for an offset outside -1 to 1.
   The request is answered 400.
 - `game.cgi` performed an action from a query string as readily as from a form.
-  Actions need a POST with the session's CSRF value.
+  Actions need a POST from the session's own site.
 - `random_select` walked a hash, in whatever order Ruby 1.8 kept it.
   The options are tried in the order of `data.json`; the odds of each are the same.
 - `say` stored the volume from the form as the type of the message, whatever it was.
@@ -428,7 +431,7 @@ Fix (crashes, dead code, security):
 - `say` and `chat` stored an empty message, and nothing on the server held any text to the 200 characters of the text box.
   Saying nothing does nothing, and text is cut to 200 characters (`game.MaxTextLength`).
 - `chat.cgi` took a login and performed its action from a query string.
-  The chat page needs a session, a message is a POST with the CSRF value, and the answer is a redirect back to the page.
+  The chat page needs a session, a message is a POST, and the answer is a redirect back to the page.
 - Nothing on the server stopped a player who was knocked out from attacking, taking or writing; only the page, which showed them no form for it.
   `Turn.Act` now refuses a knocked-out player any action that `user_actions` does not offer them.
   A player who is up is still checked by each action alone, as before.
@@ -458,7 +461,7 @@ Fix (crashes, dead code, security):
 - `join` at a totem pole with no settlement, which is one in reach of a second, made the player a resident of nothing: `You pledge allegiance to .`
   Such a totem pole is no totem pole.
 - `skills.cgi` took its action from a query string, and with no login it acted on user `false`.
-  The page needs a session, and buying and selling are POSTs with the CSRF value.
+  The page needs a session, and buying and selling are POSTs.
 - `buy_skill` with a skill the data does not know crashed, and `sell_skill` of one named nothing: `You cannot sell  until`.
   They do nothing.
 - `html_skill` set a skill in with `&nbsp` five times and a sixth with no semicolon.
@@ -610,7 +613,7 @@ Preserve and document (affects balance; change only on purpose):
 - The `survival` ranking leaves out players who are knocked out; the others list them, marked `[dazed]`.
   Inactive players are in no ranking.
 - `profile.cgi` and `settlement.cgi` took edits by GET, with the cookie as the only check, and stored the text unescaped.
-  Fixed: POST with the CSRF value, and the escaping of 5.4.
+  Fixed: POST only, guarded by `http.CrossOriginProtection` (5.5), and the escaping of 5.4.
   `settlement.cgi` let a player with no settlement "lead" one with no leader, both ids being 0 or nil; a settlement with no leader has no editor.
 - A settlement's new name goes through the checks of `settle`: trimmed, cut to 32 characters, not empty, and not the name of another settlement. The Ruby checked none of that.
 - `allow_new_users` is open only for the value `1`; a form sent with neither button chosen closes the settlement, as in the Ruby.

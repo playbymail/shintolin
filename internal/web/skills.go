@@ -17,7 +17,6 @@ import (
 
 // skillsPage is what skills.html lays out.
 type skillsPage struct {
-	CSRF string
 	// Outcome is what buying or selling came to, as HTML.
 	Outcome template.HTML
 	Types   []skillGroup
@@ -54,7 +53,7 @@ const skillIndent = "&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"
 // who is knocked out or out of AP. Differences:
 //
 //   - The page needs a session. The Ruby acted on user "false" without one.
-//   - Buying and selling are POSTs with the session's CSRF value.
+//   - Buying and selling are POSTs.
 func (s *server) skills(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost && !parseForm(w, r) {
 		return
@@ -69,7 +68,7 @@ func (s *server) skills(w http.ResponseWriter, r *http.Request) {
 
 	var page skillsPage
 	err := s.cfg.Store.Update(r.Context(), func(tx *store.Tx) error {
-		session, user, err := authenticate(tx, r, tokenHash, now)
+		_, user, err := authenticate(tx, tokenHash, now)
 		if err != nil {
 			return err
 		}
@@ -96,7 +95,6 @@ func (s *server) skills(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		page.CSRF = session.CSRF
 		page.Types, err = skillGroups(turn, user)
 		return err
 	})
@@ -104,8 +102,6 @@ func (s *server) skills(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, errNoSession):
 		s.clearSessionCookie(w, r)
 		s.loginFailed(w, r)
-	case errors.Is(err, errBadCSRF):
-		http.Error(w, "Forbidden", http.StatusForbidden)
 	case err != nil:
 		s.fail(w, r, err)
 	default:

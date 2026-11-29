@@ -23,8 +23,7 @@ import (
 
 // mapPage is what map.html lays out.
 type mapPage struct {
-	CSRF string
-	Map  [][]mapTile
+	Map [][]mapTile
 }
 
 // bigMapReach is how far the map page shows in each direction: it is nine
@@ -48,8 +47,7 @@ func (s *server) bigMap(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		sc := &screen{turn: t, user: u, tile: tile, csrf: session.CSRF}
-		page.CSRF = session.CSRF
+		sc := &screen{turn: t, user: u, tile: tile}
 		page.Map, err = sc.mapTiles(bigMapReach, tracking)
 		return err
 	})
@@ -60,7 +58,6 @@ func (s *server) bigMap(w http.ResponseWriter, r *http.Request) {
 
 // settlePage is what settle.html lays out.
 type settlePage struct {
-	CSRF      string
 	Msg       string
 	Can       bool
 	MaxLength int
@@ -73,7 +70,6 @@ type settlePage struct {
 func (s *server) settle(w http.ResponseWriter, r *http.Request) {
 	page := settlePage{MaxLength: game.MaxSettlementName}
 	ok := s.asPlayer(w, r, func(t *game.Turn, session *store.Session) (err error) {
-		page.CSRF = session.CSRF
 		page.Can, page.Msg, err = t.CanSettle(t.Viewer.X, t.Viewer.Y)
 		return err
 	})
@@ -191,7 +187,6 @@ const (
 
 // editMapPage is what edit-map.html lays out.
 type editMapPage struct {
-	CSRF       string
 	X, Y, Size int
 	Moves      []editMove
 	Regions    []selectOption
@@ -221,7 +216,6 @@ var tileField = regexp.MustCompile(`^(-?[0-9]+),(-?[0-9]+)$`)
 func (s *server) editMap(w http.ResponseWriter, r *http.Request) {
 	var page editMapPage
 	ok := s.asAdmin(w, r, func(t *game.Turn, session *store.Session) error {
-		page.CSRF = session.CSRF
 		page.X, page.Y, page.Size = formInt(r, "x"), formInt(r, "y"), formInt(r, "size")
 		if page.Size == 0 {
 			page.Size = editMapSize

@@ -14,7 +14,6 @@
 <form action="chat.cgi" method="post" >
 	<input type="submit" value="Chat" />
 	<input type="hidden" name="action" value="chat" />
-	<input type="hidden" name="csrf" value="{{.CSRF}}" />
 	<input type="text" class="text" name="text" maxlength="{{.MaxLength}}" style="width:300px" /> <a class="buttonlink" href="chat.cgi">Refresh</a>
 </form>
 <hr>{{range .Chats}}<div>{{.}}</div>{{end}}

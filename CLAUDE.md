@@ -16,7 +16,7 @@ Shintolin is a 2010 browser-based Stone Age multiplayer game, written as Ruby 1.
 It has been ported to a single Go binary (`github.com/playbymail/shintolin`).
 The Ruby was removed at cutover; the tag `ruby-original` is the last commit that has it (`git show ruby-original:functions.rb`).
 
-Every phase of `PORTING.md` is done, phase 8 (cutover) apart from removing the CSRF token; phase 5 (the actions) was done in batches 1 (`move`, `search`, `drop`, `take`, `give`), 2 (`say`, `chat`, `write`, the chat page), 3 (`attack`, `use`, frags), 4 (`craft`, `build`, `repair`, `chop tree`, `quarry`, `add fuel`), 5 (`dig`, `sow`, `water`, `harvest`, `fill`), 6 (`settle`, `join settlement`, `leave settlement`, `vote`), and 7 (the skills page, in `internal/game/skills.go` and `internal/web/skills.go`).
+Every phase of `PORTING.md` is done; phase 5 (the actions) was done in batches 1 (`move`, `search`, `drop`, `take`, `give`), 2 (`say`, `chat`, `write`, the chat page), 3 (`attack`, `use`, frags), 4 (`craft`, `build`, `repair`, `chop tree`, `quarry`, `add fuel`), 5 (`dig`, `sow`, `water`, `harvest`, `fill`), 6 (`settle`, `join settlement`, `leave settlement`, `vote`), and 7 (the skills page, in `internal/game/skills.go` and `internal/web/skills.go`).
 `cmd/shintolin` has the `serve` (the default), `initdb`, `tick`, `admin`, `play` and `version` subcommands.
 `play` (`cmd/shintolin/play.go`) runs a script of JSON commands straight against `game.Turn`, with no web server, and prints a JSON result for each; `cmd/shintolin/README.md` documents the commands.
 Use it, not a server and `curl`, to try a rule out or to play through a change.
@@ -25,7 +25,7 @@ Use it, not a server and `curl`, to try a rule out or to play through a change.
 The ticks themselves are the `Tick*` methods on `game.Turn` in `internal/game/ticks.go`, in three groups: `ap` (hourly), `hunger` (eight-hourly) and `day`.
 `internal/web` serves `/healthz`, the embedded static files, the home page (`/`, `/index.cgi`), `POST /signup.cgi`, `/chat.cgi` (the chat page), `/skills.cgi` (buying and selling skills), and `/game.cgi`, which handles login and logout, shows the game screen, and performs the actions.
 It also serves the pages of phase 7: `/profile.cgi` and `/settlement.cgi` (`profile.go`, `settlement.go`), `/rankings.cgi` (`rankings.go`), and `/map.cgi`, `/settle.cgi`, `/world.cgi`, `/edit-map.cgi`, `/terrain.cgi` and `/markov.cgi` (all in `maps.go`); any `*.php` path redirects to `/`.
-Those handlers run inside `asVisitor`, `asPlayer` or `asAdmin` (`internal/web/pages.go`), which open the transaction, check the session and the CSRF value, and build the `game.Turn`.
+Those handlers run inside `asVisitor`, `asPlayer` or `asAdmin` (`internal/web/pages.go`), which open the transaction, check the session, and build the `game.Turn`.
 `internal/game` has signup, the random source, the IP limit, the clock (`clock.go`), the read-only rules (`rules.go`) the text and links (`describe.go`), and the actions (`actions*.go`): `Turn.Act` looks the posted action up in the `actions` map, and an action that is not there yet does nothing.
 The rules are methods on `game.Turn`, which carries the transaction, the data, the clock, the random source and the viewer for one request.
 `internal/web/views.go` builds the view structs that `templates/game.html` lays out.
@@ -83,8 +83,8 @@ Conventions to keep:
 - Tick tests move the turn's clock (`w.Now`, `w.season`) and scheduler tests use `newSchedWorld` in `internal/game/scheduler_test.go`; neither sleeps.
 - Game tests that need a database use `inWorld` in `internal/game/describe_test.go`; game screen tests use `newScene` in `internal/web/game_test.go`, and the tests of the other pages add `fetch`, `send` and `found` to it in `internal/web/pages_test.go`.
 - Handler tests build a site with `newSite` in `internal/web/accounts_test.go`: a temporary database, a clock the test moves, and a seeded random source.
-- Every POST from a logged-in browser must carry the session's `csrf` field; add it to each new form.
-  `http.CrossOriginProtection` wraps the mux as well, so nothing may change state on a GET; the `csrf` field goes at the end of phase 8 (`PORTING.md` section 6).
+- `http.CrossOriginProtection` wraps the mux and is the guard against cross-site request forgery; forms carry no token.
+  It guards only POSTs, so nothing a player does may happen on a GET: give every new handler that changes state a `POST` pattern (`PORTING.md` section 5.5).
 - Pages are `html/template` files under `internal/web/templates/`, with the Ruby markup kept so `shintolin.css` applies unchanged.
 - Store tests use a database file under `t.TempDir()`; `store.Open(store.Memory)` (`-db :memory:` on the command line) is a database in memory, with one connection, for tests and scripts that need no file; AP is in tenths (`ap_tenths`), and times are Unix seconds in UTC passed in from Go.
 - Go files start with the copyright and `SPDX-License-Identifier: AGPL-3.0-or-later` header used in `version.go`.
