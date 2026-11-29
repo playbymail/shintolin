@@ -542,6 +542,74 @@ func TestSessionExpiry(t *testing.T) {
 	})
 }
 
+// MaxOnline turns away a login that would put too many players online,
+// but never an administrator, a donor, or a player already online.
+func TestMaxOnline(t *testing.T) {
+	s := newSite(t, Config{MaxOnline: 2})
+	for _, name := range []string{"Ug", "Og", "Ag", "Chief", "Patron"} {
+		s.signUp(name, "secret")
+	}
+	s.update(func(tx *store.Tx) error {
+		return errors.Join(tx.SetAdmin(s.user("Chief").ID, true), tx.SetDonated(s.user("Patron").ID, true))
+	})
+	refused := func(name string) {
+		t.Helper()
+		rec := s.post("/game.cgi", url.Values{"username": {name}, "password": {"secret"}}, nil)
+		wantRedirect(t, rec, "/index.cgi?msg=world_full")
+		if c := sessionCookieOf(rec); c != nil {
+			t.Errorf("%s was refused but given a session cookie", name)
+		}
+	}
+	home := func() string {
+		t.Helper()
+		return s.get("/index.cgi?msg=world_full", nil).Body.String()
+	}
+
+	if body := home(); !strings.Contains(body, "Online now: 0 of 2") {
+		t.Errorf("home page lacks the empty count:\n%s", body)
+	}
+	s.logIn("Ug", "secret")
+	og := s.logIn("Og", "secret")
+	refused("Ag")
+	body := home()
+	if !strings.Contains(body, "Online now: 2 of 2") || !strings.Contains(body, "The world is full: 2 players are online") {
+		t.Errorf("home page lacks the full count or the message:\n%s", body)
+	}
+
+	// Logging in again from another browser adds nobody.
+	s.logIn("Ug", "secret")
+	// Administrators and donors are let in past the limit, and counted.
+	s.logIn("Chief", "secret")
+	s.logIn("Patron", "secret")
+	if body := home(); !strings.Contains(body, "Online now: 4 of 2") {
+		t.Errorf("home page lacks the count past the limit:\n%s", body)
+	}
+	refused("Ag")
+
+	// Logging out, or a session running out, frees a place. Ug's, Chief's
+	// and Patron's run out; Og's is kept alive by use, then ended.
+	s.now = s.now.Add(sessionLifetime / 2)
+	if rec := s.get("/game.cgi", og); rec.Code != http.StatusOK {
+		t.Fatalf("Og's session: status %d", rec.Code)
+	}
+	s.now = s.now.Add(sessionLifetime/2 + time.Second)
+	s.logIn("Ag", "secret")
+	refused("Ug")
+	wantRedirect(t, s.post("/game.cgi", url.Values{"action": {"log out"}}, og), "/index.cgi")
+	s.logIn("Ug", "secret")
+}
+
+// With no MaxOnline, the home page shows the count and no limit.
+func TestOnlineCountWithoutLimit(t *testing.T) {
+	s := newSite(t, Config{})
+	s.signUp("Ug", "secret")
+	s.logIn("Ug", "secret")
+	body := s.get("/index.cgi", nil).Body.String()
+	if !strings.Contains(body, "<b>Online now: 1</b>") {
+		t.Errorf("home page lacks the count:\n%s", body)
+	}
+}
+
 // Logging in from a browser that is already logged in replaces its session.
 func TestLoginReplacesSession(t *testing.T) {
 	s := newSite(t, Config{})

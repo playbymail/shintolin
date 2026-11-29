@@ -78,11 +78,12 @@ func TestParseServeFlags(t *testing.T) {
 		t.Setenv("SHINTOLIN_PORT", "1234")
 		t.Setenv("SHINTOLIN_DATABASE", "tmp/x.db")
 		t.Setenv("SHINTOLIN_TRUST_PROXY", "true")
+		t.Setenv("SHINTOLIN_MAX_ONLINE", "64")
 		cfg, err := parseServeFlags(nil, io.Discard)
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := serveConfig{addr: "example.test:1234", db: "tmp/x.db", trustProxy: true}
+		want := serveConfig{addr: "example.test:1234", db: "tmp/x.db", trustProxy: true, maxOnline: 64}
 		if cfg != want {
 			t.Errorf("cfg = %+v, want %+v", cfg, want)
 		}
@@ -92,18 +93,19 @@ func TestParseServeFlags(t *testing.T) {
 		t.Setenv("SHINTOLIN_PORT", "1234")
 		t.Setenv("SHINTOLIN_DATABASE", "tmp/x.db")
 		t.Setenv("SHINTOLIN_TRUST_PROXY", "true")
+		t.Setenv("SHINTOLIN_MAX_ONLINE", "64")
 		cfg, err := parseServeFlags(
-			[]string{"-addr", ":9", "-db", "y.db", "-trust-proxy=false"}, io.Discard)
+			[]string{"-addr", ":9", "-db", "y.db", "-trust-proxy=false", "-max-online", "0"}, io.Discard)
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := serveConfig{addr: ":9", db: "y.db", trustProxy: false}
+		want := serveConfig{addr: ":9", db: "y.db", trustProxy: false, maxOnline: 0}
 		if cfg != want {
 			t.Errorf("cfg = %+v, want %+v", cfg, want)
 		}
 	})
 	t.Run("built-in defaults", func(t *testing.T) {
-		for _, k := range []string{"SHINTOLIN_HOST", "SHINTOLIN_PORT", "SHINTOLIN_DATABASE", "SHINTOLIN_TRUST_PROXY"} {
+		for _, k := range []string{"SHINTOLIN_HOST", "SHINTOLIN_PORT", "SHINTOLIN_DATABASE", "SHINTOLIN_TRUST_PROXY", "SHINTOLIN_MAX_ONLINE"} {
 			t.Setenv(k, "")
 		}
 		cfg, err := parseServeFlags(nil, io.Discard)
@@ -119,6 +121,18 @@ func TestParseServeFlags(t *testing.T) {
 		t.Setenv("SHINTOLIN_TRUST_PROXY", "maybe")
 		if _, err := parseServeFlags(nil, io.Discard); err == nil {
 			t.Error("err = nil, want an error")
+		}
+	})
+	t.Run("bad max-online is an error", func(t *testing.T) {
+		for _, v := range []string{"lots", "-1", "6.4"} {
+			t.Setenv("SHINTOLIN_MAX_ONLINE", v)
+			if _, err := parseServeFlags(nil, io.Discard); err == nil {
+				t.Errorf("SHINTOLIN_MAX_ONLINE=%q: err = nil, want an error", v)
+			}
+		}
+		t.Setenv("SHINTOLIN_MAX_ONLINE", "")
+		if _, err := parseServeFlags([]string{"-max-online", "-5"}, io.Discard); err == nil {
+			t.Error("-max-online -5: err = nil, want an error")
 		}
 	})
 	t.Run("stray argument is an error", func(t *testing.T) {

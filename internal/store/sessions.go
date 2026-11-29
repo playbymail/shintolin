@@ -65,6 +65,22 @@ func (tx *Tx) DeleteSession(tokenHash string) error {
 	return tx.exec("DELETE FROM sessions WHERE token_hash = ?", tokenHash)
 }
 
+// CountOnlineUsers returns the number of players who are online: those
+// with a session that has not expired by now. A player logged in from two
+// browsers counts once.
+func (tx *Tx) CountOnlineUsers(now time.Time) (int, error) {
+	n, _, err := tx.queryInt("SELECT COUNT(DISTINCT user_id) FROM sessions WHERE expires > ?", unix(now))
+	return n, err
+}
+
+// UserIsOnline reports whether a player has a session that has not expired
+// by now.
+func (tx *Tx) UserIsOnline(userID int, now time.Time) (bool, error) {
+	_, found, err := tx.queryInt("SELECT 1 FROM sessions WHERE user_id = ? AND expires > ? LIMIT 1",
+		userID, unix(now))
+	return found, err
+}
+
 // DeleteExpiredSessions removes every session that has expired by now.
 func (tx *Tx) DeleteExpiredSessions(now time.Time) error {
 	return tx.exec("DELETE FROM sessions WHERE expires <= ?", unix(now))

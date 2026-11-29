@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -39,6 +40,8 @@ const (
 	msgBadEmail    = "bad_email" // new: the Ruby took any length
 	// new: the Ruby did not limit failed logins
 	msgTooManyTries = "too_many_tries"
+	// new: the Ruby did not limit how many players were online
+	msgWorldFull = "world_full"
 )
 
 const errPasswordMismatch = cerrs.Error("passwords do not match")
@@ -47,6 +50,12 @@ const errPasswordMismatch = cerrs.Error("passwords do not match")
 type indexPage struct {
 	Links       Links
 	ActiveUsers int
+	// Online is how many players are logged in now, and MaxOnline how
+	// many may be (Config.MaxOnline); 0 is no limit.
+	Online    int
+	MaxOnline int
+	// IdleMinutes is how long a session lasts unused (sessionLifetime).
+	IdleMinutes int
 	Settlements int
 	Tiles       int
 	// Msg and Username come from the query string of a redirect.
@@ -66,15 +75,20 @@ type indexPage struct {
 func (s *server) index(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	page := indexPage{
-		Links:    s.cfg.Links,
-		Msg:      q.Get("msg"),
-		Username: q.Get("username"),
-		News:     s.news,
+		Links:       s.cfg.Links,
+		MaxOnline:   s.cfg.MaxOnline,
+		IdleMinutes: int(sessionLifetime / time.Minute),
+		Msg:         q.Get("msg"),
+		Username:    q.Get("username"),
+		News:        s.news,
 	}
 	page.Settlement, _ = strconv.Atoi(q.Get("settlement"))
 
 	err := s.cfg.Store.View(r.Context(), func(tx *store.Tx) (err error) {
 		if page.ActiveUsers, err = tx.CountActiveUsers(); err != nil {
+			return err
+		}
+		if page.Online, err = tx.CountOnlineUsers(s.cfg.Now()); err != nil {
 			return err
 		}
 		if page.Settlements, err = tx.CountSettlements(); err != nil {

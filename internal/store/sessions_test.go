@@ -139,3 +139,41 @@ func TestCountsAndFlags(t *testing.T) {
 		return nil
 	})
 }
+
+func TestOnlineUsers(t *testing.T) {
+	s := newStore(t)
+	update(t, s, func(tx *Tx) error {
+		ug, og, ag := addUser(t, tx, "Ug"), addUser(t, tx, "Og"), addUser(t, tx, "Ag")
+		for _, sess := range []Session{
+			// Ug is logged in from two browsers, and counts once.
+			{TokenHash: "u1", UserID: ug, Created: now, Expires: now.Add(30 * time.Minute)},
+			{TokenHash: "u2", UserID: ug, Created: now, Expires: now.Add(10 * time.Minute)},
+			{TokenHash: "o1", UserID: og, Created: now, Expires: now.Add(20 * time.Minute)},
+			// Ag's session has run out.
+			{TokenHash: "a1", UserID: ag, Created: now, Expires: now},
+		} {
+			if err := tx.CreateSession(sess); err != nil {
+				return err
+			}
+		}
+
+		for _, tc := range []struct {
+			at   time.Duration
+			want int
+		}{{0, 2}, {20 * time.Minute, 1}, {30 * time.Minute, 0}} {
+			if n, err := tx.CountOnlineUsers(now.Add(tc.at)); err != nil || n != tc.want {
+				t.Errorf("CountOnlineUsers(+%v) = %d, %v; want %d", tc.at, n, err, tc.want)
+			}
+		}
+		for _, tc := range []struct {
+			id   int
+			at   time.Duration
+			want bool
+		}{{ug, 0, true}, {og, 0, true}, {ag, 0, false}, {og, 20 * time.Minute, false}, {ug, 20 * time.Minute, true}} {
+			if on, err := tx.UserIsOnline(tc.id, now.Add(tc.at)); err != nil || on != tc.want {
+				t.Errorf("UserIsOnline(%d, +%v) = %t, %v; want %t", tc.id, tc.at, on, err, tc.want)
+			}
+		}
+		return nil
+	})
+}

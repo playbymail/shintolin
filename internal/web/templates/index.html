@@ -43,6 +43,8 @@
 <div class='beigebox' style='width:15em'>
 <b>Active Users: {{.ActiveUsers}}</b>
 <br>
+<b>Online now: {{.Online}}{{if .MaxOnline}} of {{.MaxOnline}}{{end}}</b>
+<br>
 <b>Settlements: {{.Settlements}}</b>
 <br>
 <b>Map: {{.Tiles}} squares</b>
@@ -54,6 +56,7 @@
 {{if eq .Msg "bad_pw"}}	<b>Incorrect username or password</b>
 {{else if eq .Msg "account_made"}}	<b>Player {{.Username}} created! You may now log in:</b>
 {{else if eq .Msg "too_many_tries"}}	<b>Too many failed sign-ins; try again in a few minutes</b>
+{{else if eq .Msg "world_full"}}	<b>The world is full: {{.MaxOnline}} players are online. Try again soon; a place frees up when someone logs out or is idle for {{.IdleMinutes}} minutes.</b>
 {{end}}
 <form method='POST' action='game.cgi'>
 Username: <br>

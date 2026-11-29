@@ -234,6 +234,9 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		if err := tx.DeleteExpiredSessions(now); err != nil {
 			return err
 		}
+		if err := s.checkRoom(tx, user, now); err != nil {
+			return err
+		}
 		return tx.CreateSession(store.Session{
 			TokenHash: hashToken(token),
 			UserID:    user.ID,
@@ -241,10 +244,43 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 			Expires:   now.Add(sessionLifetime),
 		})
 	})
+	if errors.Is(err, errWorldFull) {
+		http.Redirect(w, r, "/index.cgi?msg="+msgWorldFull, http.StatusSeeOther)
+		return
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	s.setSessionCookie(w, r, token)
 	http.Redirect(w, r, "/game.cgi", http.StatusSeeOther)
+}
+
+// errWorldFull is returned by checkRoom when as many players are online as
+// Config.MaxOnline allows.
+const errWorldFull = cerrs.Error("too many players online")
+
+// checkRoom returns errWorldFull if the user may not log in because as
+// many players are online as Config.MaxOnline allows. Administrators and
+// donors are always let in, and so is a player who is online already, from
+// another browser, since logging in again adds nobody. It runs in the
+// login's transaction, so two logins cannot both take the last place.
+//
+// New: the original had no such limit.
+func (s *server) checkRoom(tx *store.Tx, user *store.User, now time.Time) error {
+	if s.cfg.MaxOnline <= 0 || user.IsAdmin || user.Donated {
+		return nil
+	}
+	online, err := tx.UserIsOnline(user.ID, now)
+	if err != nil || online {
+		return err
+	}
+	n, err := tx.CountOnlineUsers(now)
+	if err != nil {
+		return err
+	}
+	if n >= s.cfg.MaxOnline {
+		return errWorldFull
+	}
+	return nil
 }

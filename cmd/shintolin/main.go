@@ -142,6 +142,8 @@ type serveConfig struct {
 	addr       string
 	db         string
 	trustProxy bool
+	// maxOnline is how many players may be online at once; 0 is no limit.
+	maxOnline int
 }
 
 // parseServeFlags reads the serve flags, taking each default from the
@@ -158,6 +160,14 @@ func parseServeFlags(args []string, stderr io.Writer) (serveConfig, error) {
 		}
 		trustProxy = b
 	}
+	maxOnline := 0
+	if v, ok := os.LookupEnv("SHINTOLIN_MAX_ONLINE"); ok && v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			return cfg, fmt.Errorf("SHINTOLIN_MAX_ONLINE=%q: not a whole number of players", v)
+		}
+		maxOnline = n
+	}
 
 	fs := flag.NewFlagSet("shintolin serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -169,8 +179,13 @@ func parseServeFlags(args []string, stderr io.Writer) (serveConfig, error) {
 	dbFlag(fs, &cfg.db)
 	fs.BoolVar(&cfg.trustProxy, "trust-proxy", trustProxy,
 		"take the client address from X-Forwarded-For (default from $SHINTOLIN_TRUST_PROXY)")
+	fs.IntVar(&cfg.maxOnline, "max-online", maxOnline,
+		"players who may be online at once, not counting administrators and donors; 0 is no limit (default from $SHINTOLIN_MAX_ONLINE)")
 	if err := fs.Parse(args); err != nil {
 		return cfg, err
+	}
+	if cfg.maxOnline < 0 {
+		return cfg, fmt.Errorf("serve: -max-online %d: not a whole number of players", cfg.maxOnline)
 	}
 	if fs.NArg() > 0 {
 		return cfg, fmt.Errorf("serve: unexpected argument %q", fs.Arg(0))
@@ -455,6 +470,7 @@ func serve(ctx context.Context, env string, args []string, stderr io.Writer) (er
 		Data:       d,
 		Rand:       rnd,
 		TrustProxy: cfg.trustProxy,
+		MaxOnline:  cfg.maxOnline,
 		Links: web.Links{
 			Forum:  os.Getenv("SHINTOLIN_FORUM_URL"),
 			Wiki:   os.Getenv("SHINTOLIN_WIKI_URL"),
@@ -475,8 +491,8 @@ func serve(ctx context.Context, env string, args []string, stderr io.Writer) (er
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
-	fmt.Fprintf(stderr, "shintolin %s: env %s, database %s, trust-proxy %t\n",
-		shintolin.Version().String(), env, cfg.db, cfg.trustProxy)
+	fmt.Fprintf(stderr, "shintolin %s: env %s, database %s, trust-proxy %t, max-online %d\n",
+		shintolin.Version().String(), env, cfg.db, cfg.trustProxy, cfg.maxOnline)
 	fmt.Fprintf(stderr, "listening on http://%s\n", ln.Addr())
 
 	// The ticks run beside the server, as cron ran them beside the CGI

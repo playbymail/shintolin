@@ -32,6 +32,9 @@ It never paints over a database that exists.
 
 The game listens on `127.0.0.1:8080` only, and Caddy serves it on ports 80 and 443 with a certificate it gets and renews itself.
 The settings are in `.env.production`; the server reads it from its working directory, `/opt/shintolin`.
+Among them is `SHINTOLIN_MAX_ONLINE`, how many players may be online at once (`cmd/shintolin/README.md`).
+To change a setting, change it in the repository, commit, and deploy; a restart logs nobody out, as sessions are kept in the database.
+To try a value out first, put it in `/opt/shintolin/.env.production.local` on the server (for example `SHINTOLIN_MAX_ONLINE=100`) and run `systemctl restart shintolin`; that file wins over `.env.production`, and the deploy never touches it.
 Nothing in production needs a secret today; one would go in `/opt/shintolin/.env.production.local`, which the deploy never touches.
 
 `deploy/backup.sh` copies the database with the game's `backup` command, which is safe while the server runs.

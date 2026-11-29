@@ -64,7 +64,12 @@ type Config struct {
 	// from the X-Forwarded-For and X-Forwarded-Proto headers. Set it only
 	// behind a reverse proxy that sets them, or any client can lie.
 	TrustProxy bool
-	Links      Links
+	// MaxOnline is how many players may be online at once: logged in with
+	// a session that has not expired. A login that would pass it is
+	// refused, except for an administrator, a donor, or a player who is
+	// online already. 0 is no limit.
+	MaxOnline int
+	Links     Links
 	// Logger records errors the client is not shown; slog.Default if nil.
 	Logger *slog.Logger
 }

@@ -37,8 +37,13 @@ A setting is taken from the first of these that has it:
 | `SHINTOLIN_HOST`        | `-addr`        | `localhost`    | `serve` |
 | `SHINTOLIN_PORT`        | `-addr`        | `8080`         | `serve` |
 | `SHINTOLIN_TRUST_PROXY` | `-trust-proxy` | off            | `serve` |
+| `SHINTOLIN_MAX_ONLINE`  | `-max-online`  | 0, no limit    | `serve` |
 
 A file never overrides a variable that is already set in the process environment.
+
+`SHINTOLIN_MAX_ONLINE` is how many players may be online at once: logged in, with a session that has not gone 30 minutes unused.
+A login past it is refused with a message on the home page, which also shows the count.
+Administrators and donors are always let in (and counted), and so is a player who is online already in another browser.
 
 `-db :memory:` keeps the database in memory: a new, empty world that is gone when the command ends.
 It is for trying things out and for tests. `serve` runs on it like any other database, one request at a time.
