@@ -94,7 +94,9 @@ var actions = map[string]actionFunc{
 	"give": func(t *Turn, u *store.User, in Input) (string, error) {
 		return t.Give(u, in.Target, in.Number, t.Data.Items.ID(in.Item))
 	},
-	"harvest": func(t *Turn, u *store.User, _ Input) (string, error) { return t.Harvest(u) },
+	"harvest":          func(t *Turn, u *store.User, _ Input) (string, error) { return t.Harvest(u) },
+	"join settlement":  func(t *Turn, u *store.User, _ Input) (string, error) { return t.Join(u) },
+	"leave settlement": func(t *Turn, u *store.User, _ Input) (string, error) { return t.Leave(u) },
 	"move": func(t *Turn, u *store.User, in Input) (string, error) {
 		return t.Move(u, in.X, in.Y, in.Z)
 	},
@@ -104,6 +106,7 @@ var actions = map[string]actionFunc{
 		return t.Say(u, in.Text, in.Option, in.Target)
 	},
 	"search": func(t *Turn, u *store.User, _ Input) (string, error) { return t.Search(u) },
+	"settle": func(t *Turn, u *store.User, in Input) (string, error) { return t.Settle(u, in.Text) },
 	"sow": func(t *Turn, u *store.User, in Input) (string, error) {
 		return t.Sow(u, t.Data.Items.ID(in.Item))
 	},
@@ -121,24 +124,27 @@ var actions = map[string]actionFunc{
 // a player who is knocked out to take it. An action that is not here is
 // open to them: moving, refreshing and chat.
 var offered = map[string]string{
-	"add fuel":  ActAddFuel,
-	"attack":    ActAttack,
-	"build":     ActBuild,
-	"chop tree": ActChopTree,
-	"craft":     ActCraft,
-	"dig":       ActDig,
-	"drop":      ActDrop,
-	"fill":      ActFill,
-	"give":      ActGive,
-	"harvest":   ActHarvest,
-	"quarry":    ActQuarry,
-	"say":       ActSpeak,
-	"search":    ActSearch,
-	"sow":       ActSow,
-	"take":      ActTake,
-	"use":       ActUse,
-	"water":     ActWater,
-	"write":     ActWrite,
+	"add fuel":         ActAddFuel,
+	"attack":           ActAttack,
+	"build":            ActBuild,
+	"chop tree":        ActChopTree,
+	"craft":            ActCraft,
+	"dig":              ActDig,
+	"drop":             ActDrop,
+	"fill":             ActFill,
+	"give":             ActGive,
+	"harvest":          ActHarvest,
+	"join settlement":  ActJoin,
+	"leave settlement": ActJoin,
+	"quarry":           ActQuarry,
+	"say":              ActSpeak,
+	"search":           ActSearch,
+	"settle":           ActBuild,
+	"sow":              ActSow,
+	"take":             ActTake,
+	"use":              ActUse,
+	"water":            ActWater,
+	"write":            ActWrite,
 }
 
 // Act performs the action a player asked for and returns the outcome to

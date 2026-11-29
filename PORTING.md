@@ -295,7 +295,7 @@ Each phase ends with something that runs.
    3. `attack` (user, animal, building), `use` (heal, revive, feed), frags *(done)*
    4. `craft`, `build`, `repair`, `chop tree`, `quarry`, `add fuel` *(done)*
    5. `dig`, `sow`, `water`, `harvest`, `fill` *(done)*
-   6. `settle`, `join settlement`, `leave settlement`, `vote`
+   6. `settle`, `join settlement`, `leave settlement`, `vote` *(done)*
    7. skills page: buy and sell
 
    *Done when:* every key in the action map has a handler and a test.
@@ -406,6 +406,10 @@ Fix (crashes, dead code, security):
 - `sow` of an item that cannot be planted answered `You cannot plant #{item[:plural]}.`, in single quotes, so as written.
   It names the item: `You cannot plant sticks.`
   An item the data does not know crashed; it does nothing.
+- `settle` took any name at all, the empty one included.
+  The name is trimmed and cut to the 32 characters of the text box on `settle.cgi` (`game.MaxSettlementName`), and one that is empty or has characters that cannot be shown is refused: `You must choose a name for your new community.`
+- `join` at a totem pole with no settlement, which is one in reach of a second, made the player a resident of nothing: `You pledge allegiance to .`
+  Such a totem pole is no totem pole.
 - `water` gave a growing crop no upper limit; the `building_hp` column, an unsigned byte, stopped it at 255.
   `game.MaxCrop` says so.
 
@@ -511,6 +515,15 @@ Preserve and document (affects balance; change only on purpose):
 - `harvest` of a field with no crop costs its AP, yields `0 measures of wheat` and clears the field. It pays no XP.
   `You need an sickle or an axe`.
 - `dig`, `fill`, `sow`, `water` and `harvest` look at the tile and not the floor.
+- `settle` takes one log and nothing else: no AP and no XP, though the data gives a totem pole a `build_ap` of 30.
+- `settle` sets the tile's building and not its hp, so a new totem pole has the hp the tile had, which is none.
+  With no hp it `is already knocked out` to anyone who attacks it, so a settlement cannot be destroyed until somebody repairs its totem pole.
+  **Open.** This looks like an accident, but it decides whether settlements can fall; decide before cutover.
+- The founder of a settlement is not made a resident of it, and it has no leader until the day's tick finds one.
+- `join` and `leave` cost nothing. Neither touches the player's vote, and a leader who leaves is leader until the day's tick.
+- `leave` works anywhere, though the button is shown only at the totem pole of the player's own settlement.
+- `vote` is not an action of `game.cgi`: `settlement.cgi` calls it, and `Turn.Vote` waits for that page (phase 7).
+  A player may support themselves, and anyone whose account is in the same settlement, asleep or knocked out.
 
 Add to this list while porting; anything surprising in the Ruby goes here with a decision, instead of being quietly normalised.
 

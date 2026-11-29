@@ -434,3 +434,32 @@ func (tx *Tx) SetLastRevive(userID int, now time.Time) error {
 func (tx *Tx) MoveUsersOutside(x, y int) error {
 	return tx.exec("UPDATE users SET z = 0 WHERE x = ? AND y = ?", x, y)
 }
+
+// SetSettlement makes a player a member of a settlement, or of none when
+// settlementID is 0. It returns ErrNotFound for a player with no account.
+//
+// Ruby: mysql_update('accounts', id, {'settlement_id' => ...}) in join and
+// leave.
+func (tx *Tx) SetSettlement(userID, settlementID int) error {
+	if err := tx.exec("UPDATE accounts SET settlement_id = ? WHERE id = ?", settlementID, userID); err != nil {
+		return err
+	}
+	if !tx.changed() {
+		return fmt.Errorf("account %d: %w", userID, ErrNotFound)
+	}
+	return nil
+}
+
+// SetVote records which player this one supports as leader of their
+// settlement. It returns ErrNotFound for a player with no account.
+//
+// Ruby: mysql_update('accounts', id, {'vote' => ...}) in vote.
+func (tx *Tx) SetVote(userID, candidateID int) error {
+	if err := tx.exec("UPDATE accounts SET vote = ? WHERE id = ?", candidateID, userID); err != nil {
+		return err
+	}
+	if !tx.changed() {
+		return fmt.Errorf("account %d: %w", userID, ErrNotFound)
+	}
+	return nil
+}

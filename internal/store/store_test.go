@@ -1103,3 +1103,51 @@ func TestSetHPLastReviveAndMoveUsersOutside(t *testing.T) {
 		return nil
 	})
 }
+
+func TestSetSettlementAndVote(t *testing.T) {
+	s := newStore(t)
+	update(t, s, func(tx *Tx) error {
+		id, err := tx.CreateSettlement("Dunmoor", 0, 0, now)
+		if err != nil {
+			return err
+		}
+		a, err := tx.CreateUser(NewUser{Name: "A", Password: "h", Now: now})
+		if err != nil {
+			return err
+		}
+		b, err := tx.CreateUser(NewUser{Name: "B", Password: "h", Now: now})
+		if err != nil {
+			return err
+		}
+		if err := tx.SetSettlement(a, id); err != nil {
+			return err
+		}
+		if err := tx.SetVote(a, b); err != nil {
+			return err
+		}
+		acct, err := tx.AccountByID(a)
+		if err != nil {
+			return err
+		}
+		if acct.SettlementID != id || acct.Vote != b {
+			t.Errorf("A: settlement %d, vote %d; want %d and %d", acct.SettlementID, acct.Vote, id, b)
+		}
+		if other, err := tx.AccountByID(b); err != nil || other.SettlementID != 0 || other.Vote != 0 {
+			t.Errorf("B: %+v, %v", other, err)
+		}
+		// Leaving keeps the vote.
+		if err := tx.SetSettlement(a, 0); err != nil {
+			return err
+		}
+		if acct, err = tx.AccountByID(a); err != nil || acct.SettlementID != 0 || acct.Vote != b {
+			t.Errorf("A after leaving: %+v, %v", acct, err)
+		}
+		if err := tx.SetSettlement(999, id); !errors.Is(err, ErrNotFound) {
+			t.Errorf("SetSettlement of nobody: %v", err)
+		}
+		if err := tx.SetVote(999, a); !errors.Is(err, ErrNotFound) {
+			t.Errorf("SetVote of nobody: %v", err)
+		}
+		return nil
+	})
+}
