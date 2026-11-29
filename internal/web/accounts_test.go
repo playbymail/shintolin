@@ -608,11 +608,11 @@ func TestLegacyPassword(t *testing.T) {
 }
 
 func TestPasswords(t *testing.T) {
-	hash, err := hashPassword("secret")
+	hash, err := HashPassword("secret")
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, _ := hashPassword("secret")
+	again, _ := HashPassword("secret")
 	if hash == again {
 		t.Error("two hashes of one password are equal: no salt")
 	}
@@ -779,5 +779,17 @@ func TestOversizedForm(t *testing.T) {
 	form.Set("email", strings.Repeat("e", maxFormBytes))
 	if rec := s.post("/signup.cgi", form, nil); rec.Code != http.StatusBadRequest {
 		t.Errorf("status %d, want 400", rec.Code)
+	}
+}
+
+func TestNameOK(t *testing.T) {
+	for name, want := range map[string]bool{
+		"Ug": true, "U": false, "": false, "Ug the Bold": true,
+		strings.Repeat("u", 24): true, strings.Repeat("u", 25): false,
+		"Ug\x00": false, "Ug\n": false, "\xff\xfe": false,
+	} {
+		if got := NameOK(name); got != want {
+			t.Errorf("NameOK(%q) = %v, want %v", name, got, want)
+		}
 	}
 }

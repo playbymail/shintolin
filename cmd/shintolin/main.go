@@ -7,6 +7,7 @@
 //	shintolin -env <environment> initdb [-db path]
 //	shintolin -env <environment> tick [-db path] <ap|hunger|day>
 //	shintolin -env <environment> admin [-db path] <task> [player ...]
+//	shintolin -env <environment> play [-db path] [-seed n] [-now time] [script ...]
 //	shintolin version
 package main
 
@@ -45,6 +46,10 @@ const (
 	ErrNoPlayers = cerrs.Error("no players named")
 )
 
+// stdin is where play reads a script from when it is given no file. A test
+// replaces it.
+var stdin io.Reader = os.Stdin
+
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	err := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
@@ -70,6 +75,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintln(stderr, "  initdb     create the database tables")
 		fmt.Fprintln(stderr, "  tick       run one group of ticks now: ap, hunger or day")
 		fmt.Fprintln(stderr, "  admin      grant AP, and mark players as donors or administrators")
+		fmt.Fprintln(stderr, "  play       run a script of game commands, printing JSON")
 		fmt.Fprintln(stderr, "  version    print the version")
 		fmt.Fprintln(stderr, "\nflags:")
 		global.PrintDefaults()
@@ -111,6 +117,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			return fmt.Errorf("-env %q: %w", *env, err)
 		}
 		return admin(ctx, rest, stdout, stderr)
+	case "play":
+		if err := dotenv.Load(*env); err != nil {
+			return fmt.Errorf("-env %q: %w", *env, err)
+		}
+		return play(ctx, rest, stdin, stdout, stderr)
 	default:
 		return fmt.Errorf("%q: %w", command, ErrUnknownCommand)
 	}

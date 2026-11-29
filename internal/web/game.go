@@ -211,7 +211,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 
 	var newHash string
 	if rehash {
-		if newHash, err = hashPassword(password); err != nil {
+		if newHash, err = HashPassword(password); err != nil {
 			s.fail(w, r, err)
 			return
 		}

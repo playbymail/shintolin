@@ -29,18 +29,18 @@ const (
 	csrfField = "csrf"
 )
 
-// hashPassword returns the form of a password that is stored.
+// HashPassword returns the form of a password that is stored.
 //
 // Ruby: encrypt, which was an unsalted MD5. PORTING.md decision 3 asks for
 // bcrypt at its minimum cost.
-func hashPassword(password string) (string, error) {
+func HashPassword(password string) (string, error) {
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost)
 	return string(hash), err
 }
 
 // checkPassword reports whether password is the one stored. rehash is true
 // when it is, but stored is an MD5 from the original game and should be
-// replaced with the result of hashPassword.
+// replaced with the result of HashPassword.
 //
 // Ruby: validate_user. That also accepted the stored hash itself as the
 // password, because the cookie carried the hash; this does not, so a leaked
@@ -75,7 +75,7 @@ func isMD5Hex(s string) bool {
 // A login for a name that does not exist checks against it anyway, so that
 // it takes as long as one for a name that does.
 var dummyHash = sync.OnceValue(func() string {
-	hash, err := hashPassword(rand.Text())
+	hash, err := HashPassword(rand.Text())
 	if err != nil {
 		panic(err) // bcrypt fails only on a password that is too long
 	}

@@ -12,6 +12,7 @@ shintolin -env <environment> [command] [flags]
 | `initdb`  | Creates the database tables. Safe to repeat. |
 | `tick`    | Runs one group of ticks now: `ap`, `hunger` or `day`. |
 | `admin`   | Grants AP, and marks players as donors or administrators. |
+| `play`    | Runs a script of game commands with no web server, and prints JSON. See below. |
 | `version` | Prints the version. |
 
 `shintolin -h` lists the commands, and `shintolin -env <environment> <command> -h` lists a command's flags.
@@ -31,7 +32,7 @@ A setting is taken from the first of these that has it:
 
 | Setting                 | Flag           | Default        | Used by |
 |-------------------------|----------------|----------------|---------|
-| `SHINTOLIN_DATABASE`    | `-db`          | `shintolin.db` | `serve`, `initdb`, `tick`, `admin` |
+| `SHINTOLIN_DATABASE`    | `-db`          | `shintolin.db` | `serve`, `initdb`, `tick`, `admin`, `play` |
 | `SHINTOLIN_HOST`        | `-addr`        | `localhost`    | `serve` |
 | `SHINTOLIN_PORT`        | `-addr`        | `8080`         | `serve` |
 | `SHINTOLIN_TRUST_PROXY` | `-trust-proxy` | off            | `serve` |
@@ -40,6 +41,60 @@ A file never overrides a variable that is already set in the process environment
 
 `-db :memory:` keeps the database in memory: a new, empty world that is gone when the command ends.
 It is for trying things out and for tests. `serve` runs on it like any other database, one request at a time.
+
+## Playing from the command line
+
+`play` drives the game without the web server.
+It calls the same rules the pages call, so a script does what a browser would, minus the session, the CSRF value and the IP limit.
+
+```sh
+shintolin -env agent play -db :memory: -seed 7 -now 2026-06-01T12:00:00Z script.jsonl
+```
+
+A script is one JSON object to a line.
+Blank lines and lines that start with `#` are skipped.
+With no script named, the commands are read from the standard input.
+
+```json
+{"do":"paint","terrain":"forest","region":"Midlands","x":-20,"y":-20,"w":41,"h":41}
+{"do":"signup","name":"Ug"}
+{"do":"act","as":"Ug","action":"search"}
+{"do":"act","as":"Ug","action":"move","x":1}
+{"do":"look","as":"Ug"}
+```
+
+| `do`     | Members | What it does |
+|----------|---------|--------------|
+| `signup` | `name`; optional `password`, `settlement` (its name) | Makes a player. Without a password the player cannot log in through the web. |
+| `act`    | `as`, `action`; optional `item` and `building` (keys from `data.json`), `number`, `x`, `y`, `z`, `text`, `option`, `target` | Performs an action of the game screen. `action` is the button's label in lower case; `play -h` lists them. |
+| `look`   | `as` | Reports the player and what they can see. Changes nothing. |
+| `skill`  | `as`, and `buy` or `sell` (a skill's key) | The skills page. |
+| `vote`   | `as`, `candidate` (a player's name) | Supports a resident for leader. |
+| `tick`   | `group`: `ap`, `hunger` or `day` | Runs a group of ticks. |
+| `admin`  | `task`, `players` | A task of the `admin` command that takes players, such as `grant-ap`. |
+| `paint`  | `terrain`, `region` (keys), `x`, `y`; optional `w`, `h` | Sets the terrain of a rectangle of tiles, as the map editor does. At most 10000 tiles. |
+| `wait`   | `for`: a duration such as `"1h"` | Moves the script's clock on. It runs no ticks. |
+
+A target is one of `{"user":"Og"}`, `{"animal":12}` and `{"building":[9,13]}`; `look` gives the ids of the animals on the tile.
+A move takes offsets: `"z":1` goes into a building and `"z":-1` comes out.
+
+Each command prints one JSON object on a line:
+
+```json
+{"line":4,"do":"act","ok":true,"outcome":"You head East.","html":"You head East.","now":"2026-06-01T12:00:00Z","player":{"id":1,"name":"Ug","x":19,"y":-20,"z":0,"hp":50,"max_hp":50,"ap":97,"hunger":9,"xp":{"craft":0,"herbal":0,"wander":0,"warrior":0},"weight":9,"inventory":{"noobcake":9},"skills":[]}}
+```
+
+- `outcome` is what the game told the player, as text, and `html` is the same as the game made it.
+  When the game refuses something ("You cannot build here."), that is the outcome, and `ok` is true.
+  An action with no outcome did nothing, as when the player has no AP left.
+- `ok` is false when the command itself is wrong: a member it does not have, a player or a key that does not exist.
+  `error` says why, and nothing the command did is kept.
+  The script stops there and `play` exits with status 1; `-keep-going` runs the rest first.
+- `player` follows every command made as a player. `look` adds `scene`: the terrain, the building, the description, the actions offered, the other players, the animals and the messages.
+
+Each command is one transaction, as each request is.
+`-seed` fixes the random source and `-now` the clock, so the same script on a new database gives the same output; without them both are the real thing.
+`play` may be run against the database of a server that is running, as `admin` and `tick` may.
 
 ## Running from a directory the user cannot enter
 

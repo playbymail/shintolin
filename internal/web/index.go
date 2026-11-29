@@ -136,7 +136,7 @@ func (s *server) signup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	hash, err := hashPassword(password1)
+	hash, err := HashPassword(password1)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -170,6 +170,12 @@ func (s *server) signup(w http.ResponseWriter, r *http.Request) {
 	default:
 		s.fail(w, r, err)
 	}
+}
+
+// NameOK reports whether the signup form would take a name.
+func NameOK(name string) bool {
+	n := utf8.RuneCountInString(name)
+	return n >= minNameLen && n <= maxNameLen && validName(name)
 }
 
 // validName reports whether a name is made of characters that can be shown.

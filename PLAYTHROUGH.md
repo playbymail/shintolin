@@ -13,6 +13,9 @@ Run it again after any change that touches more than one page.
 To get through a week of play in minutes, the run leaned on two commands: `admin grant-ap` before each stretch of work, and `admin set-donor` to lift the IP limit.
 Both are the game's own, and nothing else was changed behind its back; the database was only read, to find where players and animals were.
 
+Since that run the binary has a `play` subcommand, which runs a script of commands against the rules and prints JSON (`cmd/shintolin/README.md`).
+The next run should be a script for `play`, kept in the repository, with the pages checked by hand only where the script cannot reach: the forms, the session and the map editor.
+
 ## Checklist
 
 | # | Step | How | Seen |

@@ -5,6 +5,7 @@ package game
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -541,4 +542,16 @@ func TestAct(t *testing.T) {
 			t.Errorf("a player with no ap moved to y %d", ug.Y)
 		}
 	})
+}
+
+func TestActions(t *testing.T) {
+	got := Actions()
+	if len(got) != len(actions) || !slices.IsSorted(got) {
+		t.Errorf("Actions() = %q", got)
+	}
+	for _, name := range got {
+		if actions[name] == nil {
+			t.Errorf("Actions() has %q, which Act does not", name)
+		}
+	}
 }

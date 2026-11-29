@@ -17,7 +17,9 @@ It is being ported to a single Go binary (`github.com/playbymail/shintolin`).
 The repository currently holds both: the complete original Ruby at the root, and the first pieces of the Go port.
 
 Phases 1 (the skeleton), 2 (data and schema), 3 (accounts), 4 (the read-only game view), 6 (the ticks) and 7 (the remaining pages) of `PORTING.md` are done, which leaves phase 8 (cutover); phase 5 (the actions) is done too, in batches 1 (`move`, `search`, `drop`, `take`, `give`), 2 (`say`, `chat`, `write`, the chat page), 3 (`attack`, `use`, frags), 4 (`craft`, `build`, `repair`, `chop tree`, `quarry`, `add fuel`), 5 (`dig`, `sow`, `water`, `harvest`, `fill`), 6 (`settle`, `join settlement`, `leave settlement`, `vote`), and 7 (the skills page, in `internal/game/skills.go` and `internal/web/skills.go`).
-`cmd/shintolin` has the `serve` (the default), `initdb`, `tick`, `admin` and `version` subcommands.
+`cmd/shintolin` has the `serve` (the default), `initdb`, `tick`, `admin`, `play` and `version` subcommands.
+`play` (`cmd/shintolin/play.go`) runs a script of JSON commands straight against `game.Turn`, with no web server, and prints a JSON result for each; `cmd/shintolin/README.md` documents the commands.
+Use it, not a server and `curl`, to try a rule out or to play through a change.
 `serve` also runs the ticks: `game.Scheduler` (`internal/game/scheduler.go`) wakes on the hour and runs each group that is due, recording it in the `ticks` table.
 The ticks themselves are the `Tick*` methods on `game.Turn` in `internal/game/ticks.go`, in three groups: `ap` (hourly), `hunger` (eight-hourly) and `day`.
 `internal/web` serves `/healthz`, the embedded static files, the home page (`/`, `/index.cgi`), `POST /signup.cgi`, `/chat.cgi` (the chat page), `/skills.cgi` (buying and selling skills), and `/game.cgi`, which handles login and logout, shows the game screen, and performs the actions.
@@ -43,6 +45,7 @@ go run ./cmd/shintolin -env agent            # serve; always -env agent
 go run ./cmd/shintolin -env agent initdb     # create the tables; safe to repeat
 go run ./cmd/shintolin -env agent tick day   # run a group of ticks now: ap, hunger or day
 go run ./cmd/shintolin -env agent admin set-admin Ug   # also grant-ap, set-donor, unset-donor, unset-admin, donors, admins
+go run ./cmd/shintolin -env agent play -db :memory: tmp/script.jsonl   # drive the game from a script; -h lists the commands
 go run ./tools/traceability                  # Ruby functions no Go comment claims; -v lists them all
 ```
 

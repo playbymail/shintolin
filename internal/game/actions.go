@@ -4,6 +4,7 @@
 package game
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -118,6 +119,11 @@ var actions = map[string]actionFunc{
 	},
 	"water": func(t *Turn, u *store.User, _ Input) (string, error) { return t.Water(u) },
 	"write": func(t *Turn, u *store.User, in Input) (string, error) { return t.Write(u, in.Text) },
+}
+
+// Actions returns the name of every action Act knows, in order.
+func Actions() []string {
+	return slices.Sorted(maps.Keys(actions))
 }
 
 // offered maps an action to the entry of UserActions that must be there for
