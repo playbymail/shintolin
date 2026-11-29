@@ -187,3 +187,112 @@ func TestIPHit(t *testing.T) {
 		t.Error("the limit is 330 hits allowed, the 331st refused")
 	}
 }
+
+// A new player starts on a tile they can walk off: never deep water or a
+// cliff face, in the wild or beside a settlement.
+func TestSignupStartsOnLand(t *testing.T) {
+	s, d, rng := newStore(t), loadData(t), NewRand(5, 6)
+	lake, cliff, grass := d.Terrains.Key("deep_lake").ID, d.Terrains.Key("low_cliff_face").ID, d.Terrains.Key("grassland").ID
+	region := d.Regions.Key("Hermit_Lake").ID
+	update(t, s, func(tx *store.Tx) error {
+		// The starting square is lake and cliff but for a strip of grass.
+		for x := -20; x < 20; x++ {
+			for y := -20; y < 20; y++ {
+				terrain := lake
+				switch {
+				case x >= 5 && x <= 9:
+					terrain = grass
+				case y%2 == 0:
+					terrain = cliff
+				}
+				if err := tx.SetTile(store.Tile{X: x, Y: y, RegionID: region, HP: 3, Terrain: terrain}); err != nil {
+					return err
+				}
+			}
+		}
+		// A settlement on the shore: grass to the east of its totem only.
+		home, err := tx.CreateSettlement("Shore", 200, 200, now)
+		if err != nil {
+			return err
+		}
+		st, _ := tx.SettlementByID(home)
+		st.AllowNewUsers = true
+		if err := tx.UpdateSettlement(st); err != nil {
+			return err
+		}
+		for x := 198; x <= 202; x++ {
+			for y := 198; y <= 202; y++ {
+				terrain := lake
+				if x > 200 {
+					terrain = grass
+				}
+				if err := tx.SetTile(store.Tile{X: x, Y: y, RegionID: region, HP: 3, Terrain: terrain}); err != nil {
+					return err
+				}
+			}
+		}
+
+		for i := range 150 {
+			id, err := Signup(tx, d, rng, now, NewPlayer{Name: fmt.Sprintf("w%d", i), PasswordHash: "h"})
+			if err != nil {
+				return err
+			}
+			u, _ := tx.UserByID(id)
+			if u.X < 5 || u.X > 9 || u.Y < -20 || u.Y > 19 {
+				t.Fatalf("player %d starts at %d,%d", i, u.X, u.Y)
+			}
+		}
+		// A tile that is not on the map is wilderness, which will do.
+		for at, want := range map[[2]int]bool{{900, 900}: true, {6, 0}: true, {0, 1}: false, {0, 2}: false} {
+			if ok, err := canStartAt(tx, d, at[0], at[1]); err != nil || ok != want {
+				t.Errorf("canStartAt%v = %v, %v", at, ok, err)
+			}
+		}
+		for i := range 50 {
+			id, err := Signup(tx, d, rng, now, NewPlayer{Name: fmt.Sprintf("s%d", i), PasswordHash: "h", SettlementID: home})
+			if err != nil {
+				return err
+			}
+			u, _ := tx.UserByID(id)
+			if u.X < 201 || u.X > 202 || u.Y < 198 || u.Y > 202 {
+				t.Fatalf("settler %d starts at %d,%d", i, u.X, u.Y)
+			}
+		}
+
+		// Where there is no such tile the player starts all the same.
+		for x := 201; x <= 202; x++ {
+			for y := 198; y <= 202; y++ {
+				if err := tx.SetTile(store.Tile{X: x, Y: y, RegionID: region, HP: 3, Terrain: lake}); err != nil {
+					return err
+				}
+			}
+		}
+		id, err := Signup(tx, d, rng, now, NewPlayer{Name: "wet", PasswordHash: "h", SettlementID: home})
+		if err != nil {
+			return err
+		}
+		if u, _ := tx.UserByID(id); u.X < 198 || u.X > 202 || u.Y < 198 || u.Y > 202 {
+			t.Errorf("the last settler starts at %d,%d", u.X, u.Y)
+		}
+		return nil
+	})
+}
+
+// On tiles any player can enter, the dice fall as they always did.
+func TestSignupThrowsTheSameDice(t *testing.T) {
+	s, d := newStore(t), loadData(t)
+	update(t, s, func(tx *store.Tx) error {
+		rng, same := NewRand(9, 9), NewRand(9, 9)
+		for i := range 20 {
+			id, err := Signup(tx, d, rng, now, NewPlayer{Name: fmt.Sprintf("p%d", i), PasswordHash: "h"})
+			if err != nil {
+				return err
+			}
+			u, _ := tx.UserByID(id)
+			if x, y := same.IntN(40)-20, same.IntN(40)-20; u.X != x || u.Y != y {
+				t.Fatalf("player %d starts at %d,%d, want %d,%d", i, u.X, u.Y, x, y)
+			}
+		}
+		return nil
+	})
+}

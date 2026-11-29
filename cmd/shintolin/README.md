@@ -110,15 +110,12 @@ Each command is one transaction, as each request is.
 
 `scripts/` holds two scripts for `play`.
 
-- `dev-map.jsonl` paints the map for development and testing: 4410 tiles in six regions, from -30 to 49 east and -76 to 30 south.
+- `dev-map.jsonl` paints the map for development and testing: 4528 tiles in six regions, from -35 to 49 east and -76 to 30 south.
   It covers the square new players start in, all but two tiles.
   Run it once on a new database; running it again puts back any tile whose terrain has changed.
 
-  Do not edit it: `tools/mapimport` writes it from the map of another port of the game (see Sources in the `README.md` at the root).
+  Do not edit it: `tools/mapimport` writes it from the map of another port of the game (see Sources in the `README.md` at the root), and then adds the tiles of `tools/mapimport/additions.tsv`, which are our own.
   `go run ./tools/mapimport -o scripts/dev-map.jsonl` writes it again, and a test fails when the two disagree.
-
-  About one tile in twenty of the starting square is deep lake.
-  A new player who starts there cannot move, since only a swimmer may enter deep water.
 
   ```sh
   shintolin -env agent play scripts/dev-map.jsonl

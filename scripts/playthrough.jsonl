@@ -121,7 +121,7 @@
 {"do":"act","as":"Og","action":"craft","item":"poultice","expect":"herbal poultice"}
 {"do":"walk","as":"Og","x":-27,"y":0}
 {"do":"admin","task":"grant-ap","players":["Og"]}
-{"do":"act","as":"Og","action":"attack","item":"hand_axe","target":{"user":"Ug"},"times":900,"until":"knock"}
+{"do":"act","as":"Og","action":"attack","item":"fist","target":{"user":"Ug"},"times":900,"until":"knock"}
 {"do":"look","as":"Ug","expect":"knocking them out! One of their frags were transferred to you."}
 {"do":"act","as":"Og","action":"use","item":"thyme","target":{"user":"Ug"},"expect":"must be revived"}
 {"do":"act","as":"Og","action":"use","item":"poultice","target":{"user":"Ug"},"expect":"reviving them from their daze. They now have 5 hp."}

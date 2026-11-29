@@ -296,17 +296,12 @@ func TestPlainText(t *testing.T) {
 // whatever the dice and the season.
 func TestPlaythrough(t *testing.T) {
 	scripts := []string{"../../scripts/dev-map.jsonl", "../../scripts/playthrough.jsonl"}
-	// The seeds are ones that start Ug and Og on ground they can leave. A
-	// new player may begin anywhere in the starting square, and on this
-	// map about one tile in twenty of it is deep lake, which nobody
-	// without the swimming skill can cross: seeds 3, 9 and 26 do that.
-	//
 	// The hunt takes Og from the Westwood round the lake to the deer of
 	// the Feral Hills, past hills too steep to climb.
 	for _, tc := range []struct{ seed, now string }{
 		{"1", "2026-06-01T12:00:00Z"}, // Winter
 		{"2", "2026-06-04T00:00:00Z"}, // Spring
-		{"5", "2026-06-07T05:00:00Z"}, // Summer
+		{"3", "2026-06-07T05:00:00Z"}, // Summer
 		{"4", "2026-06-10T23:00:00Z"}, // Autumn
 		{"60", "2026-06-01T12:00:00Z"},
 	} {
@@ -401,15 +396,15 @@ func TestDevMap(t *testing.T) {
 		for _, c := range []struct {
 			x, y   int
 			exists bool
-		}{{-30, -76, true}, {37, -76, true}, {5, 30, true}, {49, -43, true}, {-31, -76, false}, {50, -43, false}, {5, 31, false}} {
+		}{{-30, -76, true}, {37, -76, true}, {5, 30, true}, {49, -43, true}, {-35, -1, true}, {-36, -1, false}, {-31, -76, false}, {50, -43, false}, {5, 31, false}} {
 			if tile, err := tx.Tile(c.x, c.y); err != nil || tile.Exists != c.exists {
 				t.Errorf("tile %d,%d: %+v, %v", c.x, c.y, tile, err)
 			}
 		}
 		// A few days' ticks put animals in every region that can have
-		// them. Gods Glade and the Northern Crags have none in the data,
-		// and the Westwood, at 204 tiles, is short of the 300 tiles of
-		// habitat that the first animal of a kind needs.
+		// them. Gods Glade and the Northern Crags have none in the data.
+		// The Westwood has just the 300 tiles of forest and open ground
+		// that its first stag needs, with the tiles of additions.tsv.
 		animals, err := tx.AllAnimals()
 		if err != nil {
 			return err
@@ -422,7 +417,7 @@ func TestDevMap(t *testing.T) {
 			}
 			homes[d.Regions.ID(tile.RegionID).Key] = true
 		}
-		want := []string{"Ferals", "Hermit_Lake", "Latis_Plains"}
+		want := []string{"Ferals", "Hermit_Lake", "Latis_Plains", "Westwood"}
 		if got := slices.Sorted(maps.Keys(homes)); !slices.Equal(got, want) {
 			t.Errorf("animals in %v, want %v (%d animals)", got, want, len(animals))
 		}

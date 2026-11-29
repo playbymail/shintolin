@@ -359,6 +359,8 @@ Fix (crashes, dead code, security):
 
 - `signup.cgi` checks `$cgi['password)_1']`, so the maximum password length is never enforced.
 - `settle.cgi` links back to `game.php`.
+- `signup.cgi` starts a new player on a random tile without looking at it, so one can begin in the middle of a lake, where only a swimmer may move, and never leave.
+  The port picks again until the tile is one a player with no skills may enter (`game.Signup`); when the first pick will do, the dice are thrown as the Ruby threw them.
 - `User` declares a `combat_xp` field; the column is `warrior_xp`.
 - `map.cgi` and `skills.cgi` crash or act on user `false` when logged out.
 - `edit-map.cgi`, `admin.cgi`, `mondo.cgi` have no access control.

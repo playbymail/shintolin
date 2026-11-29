@@ -11,7 +11,7 @@ go run ./cmd/shintolin -env agent play -db :memory: scripts/dev-map.jsonl script
 
 `scripts/playthrough.jsonl` is a script for the `play` command (`cmd/shintolin/README.md`), which calls the rules directly and prints a JSON result for each step.
 Every step says what it expects, so the play-through passed if the command exits with status 0, and the first line with `"ok":false` is where it did not.
-`TestPlaythrough` runs it in each of the four seasons, and it has been run with 48 different seeds of the dice on the present map.
+`TestPlaythrough` runs it in each of the four seasons, and it has been run with 80 different seeds of the dice on the present map.
 
 It plays on `scripts/dev-map.jsonl`, the map for development and testing, which comes from another port of the game (see Sources in `README.md`).
 Ug finds flint in the Northern Crags and builds in the Westwood; Og hunts in the Feral Hills, on the far side of the lake.
@@ -64,11 +64,11 @@ The first run, on 2026-11-29 at version 0.15.2-alpha, was by hand over HTTP; the
   The map of the original game lived in its MySQL database, which is not in this repository.
   `scripts/dev-map.jsonl` is a map for development and testing, not a replacement for it.
   Since 0.19.0-alpha it is the map of another port of the game, and not the world of the original either.
-- **A new player can start where they cannot move.** A player who joins no settlement starts on any tile of the square around the origin, whatever it is made of.
-  On the development map about one tile in twenty of that square is deep lake, which only a swimmer may enter, so a player who starts in the middle of it is stuck.
-  Of 48 seeds, three put Ug or Og there (3, 9 and 26); the test uses seeds that do not.
-  The rule is the original's. Whether to change it, or the map, is undecided.
-- **The Westwood has no animals.** It is 204 tiles on the development map, short of the 300 the next finding speaks of.
+- **A new player could start where they could not move.** The original starts a player on any tile of the square around the origin, whatever it is made of.
+  On the development map about one tile in twenty of that square is deep lake, which only a swimmer may enter, and three seeds of 48 left Ug or Og in the middle of it.
+  Since 0.20.0-alpha a new player starts on a tile that a player with no skills may enter (`PORTING.md` section 7).
+- **The Westwood had no animals.** As it came it had 182 tiles of forest and open ground, short of the 300 the next finding speaks of.
+  `tools/mapimport/additions.tsv` adds 118 along its western edge, and stags now appear there.
 - **Animals need room.** A region gets no animals of a kind until it has 300 tiles of that kind's habitat (`PORTING.md` section 7), and then only a few a day.
 - **Tools and weapons break.** The stone used to make a hand axe can break, and so can the axe; the script carries spares.
 - Behaviour that looks wrong and is the original's, all in `PORTING.md` section 7 or the code's comments: the founder of a settlement is not a resident of it; a new totem pole reads as `ruined`; an emote reads `You waves` to its author; the player knocked out is told of `their frags`; a player who is knocked out may still search; dropping an item the player does not hold answers `You drop .`.

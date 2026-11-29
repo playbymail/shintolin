@@ -41,7 +41,7 @@ func commands(t *testing.T, script []byte) []paint {
 
 // The script in the repository is the one the command writes now.
 func TestDevMapIsCurrent(t *testing.T) {
-	want, err := convert(load(t), source, defaultDX, defaultDY)
+	want, err := convert(load(t), source, additions, defaultDX, defaultDY)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,11 +76,12 @@ func TestConvert(t *testing.T) {
 		"3\t1\tferals\tnothing\n" +
 		"\n" +
 		"5\t3\twestwood\tforest_3\n"
-	script, err := convert(load(t), []byte(src), 10, -20)
+	extra := "X\tY\tRegion\tTerrain\n" + "16\t-17\tWestwood\tthick_forest\n"
+	script, err := convert(load(t), []byte(src), []byte(extra), 10, -20)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(string(script), "# The map for development and testing: 7 tiles, x 10..15 and y -20..-17.\n") {
+	if !strings.HasPrefix(string(script), "# The map for development and testing: 8 tiles, x 10..16 and y -20..-17.\n") {
 		t.Errorf("header:\n%s", script)
 	}
 	want := []paint{
@@ -88,6 +89,7 @@ func TestConvert(t *testing.T) {
 		{Do: "paint", Terrain: "low_cliff_face", Region: "Ferals", X: 12, Y: -20},
 		{Do: "paint", Terrain: "deep_lake", Region: "Hermit_Lake", X: 12, Y: -19},
 		{Do: "paint", Terrain: "forest", Region: "Westwood", X: 15, Y: -17},
+		{Do: "paint", Terrain: "thick_forest", Region: "Westwood", X: 16, Y: -17},
 	}
 	got := commands(t, script)
 	if len(got) != len(want) {
@@ -102,9 +104,13 @@ func TestConvert(t *testing.T) {
 
 // The rectangles cover every tile of the map once, with its own ground.
 func TestRectangles(t *testing.T) {
-	w, err := read(load(t), bytes.NewReader(source), defaultDX, defaultDY)
+	d := load(t)
+	w, err := read(d, bytes.NewReader(source), defaultDX, defaultDY)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if n, err := add(d, w, bytes.NewReader(additions)); err != nil || n != 118 {
+		t.Fatalf("add = %d, %v", n, err)
 	}
 	painted := world{}
 	for _, p := range rectangles(w) {
@@ -130,17 +136,23 @@ func TestRectangles(t *testing.T) {
 
 func TestConvertErrors(t *testing.T) {
 	const head = "X\tY\tRegion\tTerrain\n"
-	for _, tc := range []struct{ name, src, want string }{
-		{"fields", head + "0\t0\tferals\n", "3 fields"},
-		{"x", head + "a\t0\tferals\tmarsh\n", "x:"},
-		{"y", head + "0\tb\tferals\tmarsh\n", "y:"},
-		{"region", head + "0\t0\tatlantis\tmarsh\n", `unknown region "atlantis"`},
-		{"terrain", head + "0\t0\tferals\tlava\n", `unknown terrain "lava"`},
-		{"twice", head + "0\t0\tferals\tmarsh\n0\t0\tferals\tnothing\n", "named twice"},
-		{"empty", head + "0\t0\tferals\tnothing\n", "no tiles"},
+	for _, tc := range []struct{ name, src, extra, want string }{
+		{"fields", head + "0\t0\tferals\n", "", "3 fields"},
+		{"x", head + "a\t0\tferals\tmarsh\n", "", "x:"},
+		{"y", head + "0\tb\tferals\tmarsh\n", "", "y:"},
+		{"region", head + "0\t0\tatlantis\tmarsh\n", "", `unknown region "atlantis"`},
+		{"terrain", head + "0\t0\tferals\tlava\n", "", `unknown terrain "lava"`},
+		{"twice", head + "0\t0\tferals\tmarsh\n0\t0\tferals\tnothing\n", "", "named twice"},
+		{"added fields", head + "0\t0\tferals\tmarsh\n", head + "1\t1\tFerals\n", "additions: line 2: 3 fields"},
+		{"added x", head + "0\t0\tferals\tmarsh\n", head + "a\t1\tFerals\tmarsh\n", "x:"},
+		{"added y", head + "0\t0\tferals\tmarsh\n", head + "1\tb\tFerals\tmarsh\n", "y:"},
+		{"added region", head + "0\t0\tferals\tmarsh\n", head + "1\t1\tferals\tmarsh\n", `unknown region "ferals"`},
+		{"added terrain", head + "0\t0\tferals\tmarsh\n", head + "1\t1\tFerals\trockyflat\n", `unknown terrain "rockyflat"`},
+		{"added twice", head + "0\t0\tferals\tmarsh\n", head + "0\t0\tFerals\tmarsh\n", "on the map already"},
+		{"empty", head + "0\t0\tferals\tnothing\n", "", "no tiles"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := convert(load(t), []byte(tc.src), 0, 0)
+			_, err := convert(load(t), []byte(tc.src), []byte(tc.extra), 0, 0)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("err = %v, want %q in it", err, tc.want)
 			}

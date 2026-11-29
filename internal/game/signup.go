@@ -28,6 +28,9 @@ const (
 	// settlementSpawn is the side of the square around a settlement's
 	// totem in which its new players start: rand(5) - 2 on each axis.
 	settlementSpawn = 5
+	// spawnTries is how many tiles are tried for one a new player can
+	// walk off before the last of them is taken as it is.
+	spawnTries = 100
 )
 
 // NewPlayer is what Signup needs to create a player.
@@ -46,8 +49,13 @@ type NewPlayer struct {
 // A player who asks for a settlement that takes new players joins it and
 // starts within two tiles of its totem. Anyone else, including a player who
 // asks for a settlement that does not exist or is closed, joins nothing and
-// starts within twenty tiles of the origin. Nothing checks the terrain of
-// the starting tile, so a new player can begin in a lake, as in the Ruby.
+// starts within twenty tiles of the origin.
+//
+// The starting tile is one a player with no skills may enter: not deep
+// water, and not a cliff face. The Ruby did not check, so a new player
+// could begin in the middle of a lake and never leave it (PORTING.md
+// section 7). Tiles are picked at random until one will do; when the first
+// will, the dice are thrown exactly as the Ruby threw them.
 //
 // Ruby: signup.cgi from the Settlement lookup onwards. The checks on the
 // form before that are in the web package.
@@ -66,11 +74,22 @@ func Signup(tx *store.Tx, d *data.Data, rng *Rand, now time.Time, p NewPlayer) (
 	}
 	if settlement != nil && settlement.AllowNewUsers {
 		n.SettlementID = settlement.ID
-		n.X = settlement.X + rng.IntN(settlementSpawn) - settlementSpawn/2
-		n.Y = settlement.Y + rng.IntN(settlementSpawn) - settlementSpawn/2
-	} else {
-		n.X = rng.IntN(wildSpawn) - wildSpawn/2
-		n.Y = rng.IntN(wildSpawn) - wildSpawn/2
+	}
+	for range spawnTries {
+		if n.SettlementID != 0 {
+			n.X = settlement.X + rng.IntN(settlementSpawn) - settlementSpawn/2
+			n.Y = settlement.Y + rng.IntN(settlementSpawn) - settlementSpawn/2
+		} else {
+			n.X = rng.IntN(wildSpawn) - wildSpawn/2
+			n.Y = rng.IntN(wildSpawn) - wildSpawn/2
+		}
+		ok, err := canStartAt(tx, d, n.X, n.Y)
+		if err != nil {
+			return 0, err
+		}
+		if ok {
+			break
+		}
 	}
 
 	id, err := tx.CreateUser(n)
@@ -81,4 +100,19 @@ func Signup(tx *store.Tx, d *data.Data, rng *Rand, now time.Time, p NewPlayer) (
 		return 0, err
 	}
 	return id, nil
+}
+
+// canStartAt reports whether a new player may start on a tile: whether its
+// terrain can be entered by a player with no skills. A tile that is not on
+// the map is wilderness, which can.
+func canStartAt(tx *store.Tx, d *data.Data, x, y int) (bool, error) {
+	tile, err := tx.Tile(x, y)
+	if err != nil {
+		return false, err
+	}
+	terrain := d.Terrains.ID(tile.Terrain)
+	if terrain == nil {
+		terrain = d.Terrains.Key("wilderness")
+	}
+	return terrain.AP.HasDefault, nil
 }
