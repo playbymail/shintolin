@@ -3,6 +3,7 @@
 *.db-*
 *.exe
 *.swp
+*.webp
 .env.local
 .env.*.local
 .idea/
