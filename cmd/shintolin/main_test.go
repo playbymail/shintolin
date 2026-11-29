@@ -282,3 +282,115 @@ func TestTickErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestAdmin(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "game.db")
+	st, err := store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.InitSchema(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	err = st.Update(t.Context(), func(tx *store.Tx) error {
+		for _, name := range []string{"Ug", "Og"} {
+			if _, err := tx.CreateUser(store.NewUser{Name: name, Password: "h", Now: time.Now()}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err := errors.Join(err, st.Close()); err != nil {
+		t.Fatal(err)
+	}
+	admin := func(args ...string) (string, error) {
+		t.Helper()
+		var stdout bytes.Buffer
+		err := run(t.Context(), append([]string{"-env", "test", "admin", "-db", db}, args...), &stdout, io.Discard)
+		return stdout.String(), err
+	}
+	player := func(name string) *store.User {
+		t.Helper()
+		st, err := store.Open(db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var u *store.User
+		err = st.View(t.Context(), func(tx *store.Tx) (err error) {
+			u, err = tx.UserByName(name)
+			return err
+		})
+		if err := errors.Join(err, st.Close()); err != nil {
+			t.Fatal(err)
+		}
+		return u
+	}
+
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"donors"}, ""},
+		{[]string{"admins"}, ""},
+		{[]string{"grant-ap", "Ug", "Og"}, "Ug has 999 AP\nOg has 999 AP\n"},
+		{[]string{"set-donor", "og"}, "Og is a donor\n"},
+		{[]string{"set-admin", "Ug"}, "Ug is an administrator\n"},
+		{[]string{"donors"}, "Og\n"},
+		{[]string{"admins"}, "Ug\n"},
+	} {
+		got, err := admin(tc.args...)
+		if err != nil || got != tc.want {
+			t.Errorf("admin %v = %q, %v; want %q", tc.args, got, err, tc.want)
+		}
+	}
+	ug, og := player("Ug"), player("Og")
+	if ug.APTenths != 9990 || og.APTenths != 9990 || !ug.IsAdmin || og.IsAdmin || ug.Donated || !og.Donated {
+		t.Errorf("Ug = %+v\nOg = %+v", ug, og)
+	}
+
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"unset-donor", "Og"}, "Og is not a donor\n"},
+		{[]string{"unset-admin", "Ug"}, "Ug is not an administrator\n"},
+		{[]string{"donors"}, ""},
+		{[]string{"admins"}, ""},
+	} {
+		got, err := admin(tc.args...)
+		if err != nil || got != tc.want {
+			t.Errorf("admin %v = %q, %v; want %q", tc.args, got, err, tc.want)
+		}
+	}
+
+	// One name that is not known stops the task, with nothing changed.
+	got, err := admin("set-admin", "Og", "Nobody")
+	if !errors.Is(err, store.ErrNotFound) || got != "" {
+		t.Errorf("admin set-admin Og Nobody = %q, %v; want ErrNotFound", got, err)
+	}
+	if player("Og").IsAdmin {
+		t.Error("Og is an administrator after a task that failed")
+	}
+}
+
+func TestAdminErrors(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "game.db")
+	for name, tc := range map[string]struct {
+		args []string
+		want error
+	}{
+		"no task":      {nil, ErrUnknownAdminTask},
+		"unknown task": {[]string{"smite", "Ug"}, ErrUnknownAdminTask},
+		"no players":   {[]string{"grant-ap"}, ErrNoPlayers},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := run(t.Context(), append([]string{"-env", "test", "admin", "-db", db}, tc.args...), io.Discard, io.Discard)
+			if !errors.Is(err, tc.want) {
+				t.Errorf("err = %v, want %v", err, tc.want)
+			}
+		})
+	}
+	if err := run(t.Context(), []string{"-env", "test", "admin", "-db", db, "donors", "Ug"}, io.Discard, io.Discard); err == nil {
+		t.Error("admin donors Ug succeeded")
+	}
+}

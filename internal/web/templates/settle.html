@@ -1,0 +1,29 @@
+<html>
+<head>
+<meta charset="utf-8">
+<title>Shintolin - Settle</title>
+<link rel='stylesheet' type='text/css' href='shintolin.css' />
+</head>
+<body>
+<h1 class='header'>Create New Settlement</h1>
+
+<img src='images/p_huts.jpg' width='501px' alt='Three stone age huts' style='margin-left:auto;margin-right:auto;' />
+
+<br><br>
+
+<div class='beigebox' style='margin-left:40px;width:400px'>
+  <p>{{.Msg}}</p>
+{{if .Can}}
+  <form method='post' action='game.cgi'>
+    <input type='text' style='font-size:110%;margin-left:20px' class='text' maxLength='{{.MaxLength}}' name='text' />
+    <input type='hidden' name='action' value='settle' />
+    <input type='hidden' name='csrf' value='{{.CSRF}}' />
+    <input type='submit' style='font-size:110%' value='Settle!' />
+  </form>
+{{end}}</div>
+<br>
+<hr>
+<a class='buttonlink' href='game.cgi'>Return</a>
+
+</body>
+</html>

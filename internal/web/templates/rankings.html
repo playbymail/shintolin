@@ -1,0 +1,38 @@
+<html>
+<head>
+<meta charset="utf-8">
+<link rel='stylesheet' type='text/css' href='shintolin.css' />
+<title>Shintolin - Rankings</title>
+</head>
+<body>
+<hr>
+<a class='buttonlink' href='game.cgi'>Return</a>
+<hr>
+<form method='get' action='rankings.cgi'>
+<b>Rank by:</b>
+<select width='300px' name='metric'>
+<option value='frags'>Frags</option>
+<option value='deaths'>Deaths</option>
+<option value='kills'>Kills</option>
+<option value='revives'>Players Revived</option>
+<option value='younguns'>Newest players</option>
+<option value='oldies'>Oldest players</option>
+<option value='survival'>Longest surviving players</option>
+<option value=''>-----</option>
+<option value='oldtowns'>Oldest Settlements</option>
+<option value='newtowns'>Newest Settlements</option>
+<option value='bigtowns'>Most Populous Settlements</option>
+</select>
+<input type='submit' value='View' />
+</form>
+<i>{{.Blurb}}</i>
+<hr>
+<table>
+{{if .Columns}}<tr>{{range .Columns}}<td><b>{{.}}</b></td>{{end}}</tr>
+{{end}}{{$towns := .Settlements}}{{range .Rows}}<tr>
+<td>{{.Rank}}</td><td>{{.Link}}</td>{{if $towns}}<td><i>{{.Region}}</i></td>{{end}}<td>{{.Value}}</td>
+</tr>
+{{end}}</table>
+
+</body>
+</html>

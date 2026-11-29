@@ -84,7 +84,33 @@ func (s *Store) InitSchema(ctx context.Context) error {
 	if err := sqlitex.ExecuteScript(conn, schemaSQL, nil); err != nil {
 		return fmt.Errorf("apply schema: %w", err)
 	}
+	for _, c := range addedColumns {
+		if err := addColumn(conn, c.table, c.column, c.definition); err != nil {
+			return fmt.Errorf("apply schema: %w", err)
+		}
+	}
 	return nil
+}
+
+// addedColumns lists the columns that schema.sql gained after databases
+// were already in use. CREATE TABLE IF NOT EXISTS leaves such a database as
+// it is, so InitSchema adds each column that is missing.
+var addedColumns = []struct{ table, column, definition string }{
+	{"users", "is_admin", "INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1))"},
+}
+
+// addColumn adds a column to a table that lacks it. The names are fixed
+// strings from addedColumns, never input.
+func addColumn(conn *sqlite.Conn, table, column, definition string) error {
+	found := false
+	err := sqlitex.Execute(conn, "SELECT 1 FROM pragma_table_info(?) WHERE name = ?", &sqlitex.ExecOptions{
+		Args:       []any{table, column},
+		ResultFunc: func(*sqlite.Stmt) error { found = true; return nil },
+	})
+	if err != nil || found {
+		return err
+	}
+	return sqlitex.Execute(conn, "ALTER TABLE "+table+" ADD COLUMN "+column+" "+definition, nil)
 }
 
 // Tx is an open transaction. Its methods are the queries. A Tx is valid

@@ -30,6 +30,8 @@ type User struct {
 	HerbalXP   int
 	WanderXP   int
 	Donated    bool
+	// IsAdmin lets the player use the map editor.
+	IsAdmin bool
 }
 
 // Account is a row of accounts: a player's profile and statistics. It has
@@ -66,7 +68,10 @@ type NewUser struct {
 }
 
 const userColumns = `id, name, password, active, x, y, z, hp, maxhp, ap_tenths,
-	hunger, lastaction, craft_xp, warrior_xp, herbal_xp, wander_xp, donated`
+	hunger, lastaction, craft_xp, warrior_xp, herbal_xp, wander_xp, donated, is_admin`
+
+// userColumnCount is the number of columns in userColumns.
+const userColumnCount = 18
 
 func scanUser(stmt *sqlite.Stmt) *User {
 	return &User{
@@ -87,6 +92,7 @@ func scanUser(stmt *sqlite.Stmt) *User {
 		HerbalXP:   stmt.ColumnInt(14),
 		WanderXP:   stmt.ColumnInt(15),
 		Donated:    stmt.ColumnBool(16),
+		IsAdmin:    stmt.ColumnBool(17),
 	}
 }
 
@@ -492,4 +498,119 @@ func (tx *Tx) SetVote(userID, candidateID int) error {
 		return fmt.Errorf("account %d: %w", userID, ErrNotFound)
 	}
 	return nil
+}
+
+// SetAdmin records whether a user is an administrator, who may use the map
+// editor.
+//
+// Ruby: nothing; edit-map.cgi was open to anyone.
+func (tx *Tx) SetAdmin(userID int, admin bool) error {
+	if err := tx.exec("UPDATE users SET is_admin = ? WHERE id = ?", admin, userID); err != nil {
+		return err
+	}
+	if !tx.changed() {
+		return fmt.Errorf("user %d: %w", userID, ErrNotFound)
+	}
+	return nil
+}
+
+// SetAP sets a user's AP, in tenths, whatever the limits say.
+//
+// Ruby: mysql_update('users', admin, {'ap'=>999}) in admin.cgi.
+func (tx *Tx) SetAP(userID, tenths int) error {
+	if err := tx.exec("UPDATE users SET ap_tenths = ? WHERE id = ?", tenths, userID); err != nil {
+		return err
+	}
+	if !tx.changed() {
+		return fmt.Errorf("user %d: %w", userID, ErrNotFound)
+	}
+	return nil
+}
+
+// Donors returns every user who has donated, in id order.
+//
+// Ruby: mysql_select('users', {'donated'=>1}) in mondo.cgi.
+func (tx *Tx) Donors() ([]*User, error) {
+	return tx.users("SELECT " + userColumns + " FROM users WHERE donated = 1 ORDER BY id")
+}
+
+// Admins returns every administrator, in id order.
+func (tx *Tx) Admins() ([]*User, error) {
+	return tx.users("SELECT " + userColumns + " FROM users WHERE is_admin = 1 ORDER BY id")
+}
+
+// SetDescription replaces the description on a player's profile. It
+// returns ErrNotFound for a player with no account.
+//
+// Ruby: mysql_update('accounts', id, {'description' => ...}) in
+// profile.cgi.
+func (tx *Tx) SetDescription(userID int, description string) error {
+	if err := tx.exec("UPDATE accounts SET description = ? WHERE id = ?", description, userID); err != nil {
+		return err
+	}
+	if !tx.changed() {
+		return fmt.Errorf("account %d: %w", userID, ErrNotFound)
+	}
+	return nil
+}
+
+// SetImage replaces the address of the picture on a player's profile. It
+// returns ErrNotFound for a player with no account.
+//
+// Ruby: mysql_update('accounts', id, {'image' => ...}) in profile.cgi.
+func (tx *Tx) SetImage(userID int, image string) error {
+	if err := tx.exec("UPDATE accounts SET image = ? WHERE id = ?", image, userID); err != nil {
+		return err
+	}
+	if !tx.changed() {
+		return fmt.Errorf("account %d: %w", userID, ErrNotFound)
+	}
+	return nil
+}
+
+// The statistics RankedUsers can rank by. RankJoined and RankLastRevive are
+// times, as Unix seconds.
+const (
+	RankFrags      = "frags"
+	RankDeaths     = "deaths"
+	RankKills      = "kills"
+	RankPoints     = "points"
+	RankRevives    = "revives"
+	RankJoined     = "joined"
+	RankLastRevive = "lastrevive"
+)
+
+// RankedUser is a player and the statistic they are ranked by.
+type RankedUser struct {
+	User  *User
+	Value int64
+}
+
+// RankedUsers returns the first limit active players in order of one of
+// their statistics, highest first unless ascending. standing leaves out the
+// players who are knocked out. Players who are level are in id order.
+//
+// Ruby: the query on users and accounts in rankings.cgi.
+func (tx *Tx) RankedUsers(column string, ascending, standing bool, limit int) ([]RankedUser, error) {
+	switch column {
+	case RankFrags, RankDeaths, RankKills, RankPoints, RankRevives, RankJoined, RankLastRevive:
+	default:
+		return nil, fmt.Errorf("account column %q: %w", column, ErrBadColumn)
+	}
+	where, order := "active = 1", "DESC"
+	if standing {
+		where += " AND hp <> 0"
+	}
+	if ascending {
+		order = "ASC"
+	}
+	var ranked []RankedUser
+	err := tx.query("SELECT "+userColumns+`, rank_value FROM users
+		JOIN (SELECT id AS account_id, `+column+` AS rank_value FROM accounts) ON account_id = users.id
+		WHERE `+where+" ORDER BY rank_value "+order+", users.id LIMIT ?",
+		func(stmt *sqlite.Stmt) error {
+			ranked = append(ranked, RankedUser{User: scanUser(stmt), Value: stmt.ColumnInt64(userColumnCount)})
+			return nil
+		}, limit)
+	return ranked, err
 }

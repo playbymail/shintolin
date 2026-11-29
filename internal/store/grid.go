@@ -45,17 +45,25 @@ func scanTile(stmt *sqlite.Stmt) Tile {
 	}
 }
 
-// Tile returns the tile at (x, y). A tile with no row comes back as
-// wilderness with full hp and no building, and Exists false.
-//
-// Ruby: mysql_tile.
-func (tx *Tx) Tile(x, y int) (Tile, error) {
-	tile := Tile{
+// Unmapped returns what the tile at (x, y) reads as when it has no row:
+// wilderness with full hp and no building, and Exists false. It is for
+// callers that have read a rectangle with TilesInRect and must fill in the
+// tiles that query left out.
+func Unmapped(x, y int) Tile {
+	return Tile{
 		X: x, Y: y,
 		RegionID: wildernessRegion,
 		HP:       wildernessHP,
 		Terrain:  wildernessTerrain,
 	}
+}
+
+// Tile returns the tile at (x, y). A tile with no row comes back as
+// wilderness with full hp and no building, and Exists false.
+//
+// Ruby: mysql_tile.
+func (tx *Tx) Tile(x, y int) (Tile, error) {
+	tile := Unmapped(x, y)
 	err := tx.query("SELECT "+tileColumns+" FROM grid WHERE x = ? AND y = ?",
 		func(stmt *sqlite.Stmt) error {
 			tile = scanTile(stmt)

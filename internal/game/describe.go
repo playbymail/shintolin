@@ -346,14 +346,9 @@ func (t *Turn) userLinkByID(id int) (string, error) {
 // Ruby: Settlement#link. That turned double quotes in the description
 // into single ones to keep the attribute whole; escaping does that job.
 func (t *Turn) SettlementLink(s *store.Settlement) (string, error) {
-	desc := s.Description
-	if desc == "" {
-		// Settlement#description.
-		tile, err := t.Tx.Tile(s.X, s.Y)
-		if err != nil {
-			return "", err
-		}
-		desc = "A " + s.Type + " located in " + t.regionName(tile) + "."
+	desc, err := t.SettlementDescription(s)
+	if err != nil {
+		return "", err
 	}
 	relation, err := t.RelationToSettlement(s.ID)
 	if err != nil {
@@ -363,11 +358,39 @@ func (t *Turn) SettlementLink(s *store.Settlement) (string, error) {
 		`" title="` + html.EscapeString(truncate(desc)) + `" >` + html.EscapeString(s.Name) + `</a>`, nil
 }
 
-// regionName returns the name of a tile's region, or "" for a region the
+// SettlementDescription returns what a settlement says of itself, as its
+// leader typed it, or a line that names its kind and its region if the
+// leader has written nothing.
+//
+// Ruby: Settlement#description.
+func (t *Turn) SettlementDescription(s *store.Settlement) (string, error) {
+	if s.Description != "" {
+		return s.Description, nil
+	}
+	region, err := t.SettlementRegion(s)
+	if err != nil {
+		return "", err
+	}
+	return "A " + s.Type + " located in " + region + ".", nil
+}
+
+// SettlementRegion returns the name of the region a settlement's totem
+// pole stands in.
+//
+// Ruby: Settlement#region_name.
+func (t *Turn) SettlementRegion(s *store.Settlement) (string, error) {
+	tile, err := t.Tx.Tile(s.X, s.Y)
+	if err != nil {
+		return "", err
+	}
+	return t.RegionName(tile), nil
+}
+
+// RegionName returns the name of a tile's region, or "" for a region the
 // data does not know.
 //
 // Ruby: Tile#region_name.
-func (t *Turn) regionName(tile store.Tile) string {
+func (t *Turn) RegionName(tile store.Tile) string {
 	if region := t.Data.Regions.ID(tile.RegionID); region != nil {
 		return region.Name
 	}
@@ -395,7 +418,7 @@ func (t *Turn) LocationBar(u *store.User) (string, error) {
 		}
 		bar = link + ", "
 	}
-	region := t.regionName(tile)
+	region := t.RegionName(tile)
 	if region == "" {
 		region = "The Wilderness"
 	}

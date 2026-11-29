@@ -1,0 +1,120 @@
+{{define "settlementedit"}}
+  <form method='post' action='settlement.cgi'>
+    {{.Label}}
+    <br>
+    <input type='text' class='text' name='text' maxlength='{{.MaxLength}}' style='width:300px' value='{{.Value}}'/>
+    <input type='hidden' name='action' value='{{.Action}}' />
+    <input type='hidden' name='csrf' value='{{.CSRF}}' />
+    <input type='hidden' name='id' value='{{.ID}}' />
+    <input type='submit' value='Submit' />{{if .Note}}
+    <br>
+    <i>{{.Note}}</i>{{end}}
+  </form>
+{{end}}<html>
+<head>
+<meta charset="utf-8">
+<title>Shintolin - {{.Name}}</title>
+<link rel='stylesheet' type='text/css' href='shintolin.css' />
+</head>
+<body>
+{{if not .Found}}No settlement found!{{else}}
+<h1 class='header'>{{.Name}}</h1>
+<h3 class='header'><i>{{.Motto}}</i></h3>
+{{.Msg}}
+
+<table>
+  <tr>
+  <td colspan='2'>
+    <div class='beigebox' style='font-style:italic;width:35em'>
+    <b>Website:</b>
+    {{if .Website}}<a href="{{.Website}}">{{.Website}}</a>{{end}}
+    <br>
+    <b>Signup link:</b>
+    {{.SignupLink}}
+    <hr>
+    {{.Description}}
+    </div>
+  </td>
+{{if .Leader}}  <td rowspan='3'>
+  <div class='beigebox' style='width:25em'>
+  <b>Welcome, Great {{.Title}}.</b>
+  <hr>
+  <form method='post' action='settlement.cgi'>
+    Edit description:
+    <br>
+    <textarea rows='5' cols='40' name='text' maxlength='{{.MaxDescription}}'>{{.EditDescription}}</textarea>
+    <br><br>
+    <input type='hidden' name='action' value='description' />
+    <input type='hidden' name='csrf' value='{{.CSRF}}' />
+    <input type='hidden' name='id' value='{{.ID}}' />
+    <input type='submit' value='Submit' />
+  </form>
+
+  <hr>
+{{range .Edits}}{{template "settlementedit" .}}{{end}}
+{{if .Open}}{{.Name}} is open to new characters. Keep {{.Name}} open?{{else}}New characters are unable to join {{.Name}}. Open {{.Name}} to new players?{{end}}
+  <form method='post' action='settlement.cgi'><br>
+    Yes: <input type='radio' name='option' value='1'><br>
+    No: <input type='radio' name='option' value='0'><br>
+    <input type='hidden' name='id' value='{{.ID}}' />
+    <input type='hidden' name='action' value='allow_new_users' />
+    <input type='hidden' name='csrf' value='{{.CSRF}}' />
+    <input type='submit' value='Submit' />
+  </form>
+  </div>
+  </td>
+{{end}}
+  </tr>
+
+  <tr>
+    <td>
+    <div class='beigebox'>
+    <table >
+      <tr>
+        <td><b>Region: </b></td><td>{{.Region}}</td>
+      </tr>
+      <tr>
+        <td><b>{{.Title}}: </b></td><td>{{.LeaderLink}}</td>
+      </tr>
+      <tr>
+        <td><b>Population: </b></td><td>{{.Population}}</td>
+      </tr>
+      <tr>
+        <td><b>Founded: </b></td><td>{{.Founded}}</td>
+      </tr>
+      <tr>
+        <td colspan='2'>
+	<hr><b>Inhabitants: {{.Inhabitants}}</b>
+	</td>
+      </tr>
+    </table>
+    </div>
+    </td>
+
+    <td>
+    <img style='width:300px' src='{{.Image}}' alt="Artist's impression of {{.Name}}"/>
+    </td>
+  </tr>
+{{if .Resident}}  <tr>
+  <td colspan='2'>
+  <div class='beigebox'>
+    As a resident of {{.Name}}, you may support someone for leader.
+    <form action='settlement.cgi' method='post'>
+	<select name="option">
+{{range .Candidates}}		<option value="{{.Value}}">{{.Label}}</option>
+{{end}}	</select>
+    <input type='hidden' name='id' value='{{.ID}}' />
+    <input type='hidden' name='action' value='vote' />
+    <input type='hidden' name='csrf' value='{{.CSRF}}' />
+    <input type='Submit' value='Pledge Support' />
+    </form>
+  </div>
+  </td>
+  </tr>
+{{end}}</table>
+
+<hr>
+<a class='buttonlink' href='game.cgi'>Return</a>
+{{end}}
+</body>
+</html>

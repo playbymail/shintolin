@@ -97,7 +97,12 @@ func NewHandler(cfg Config) (http.Handler, error) {
 		cfg.Logger = slog.Default()
 	}
 
-	tmpl, err := template.ParseFS(templates, "templates/index.html", "templates/game.html", "templates/chat.html", "templates/skills.html")
+	pages := []string{"index", "game", "chat", "skills", "map", "settle", "profile",
+		"settlement", "rankings", "world", "edit-map", "terrain", "markov"}
+	for i, name := range pages {
+		pages[i] = "templates/" + name + ".html"
+	}
+	tmpl, err := template.ParseFS(templates, pages...)
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +135,19 @@ func NewHandler(cfg Config) (http.Handler, error) {
 	mux.HandleFunc("POST /chat.cgi", s.chat)
 	mux.HandleFunc("GET /skills.cgi", s.skills)
 	mux.HandleFunc("POST /skills.cgi", s.skills)
-	return mux, nil
+	mux.HandleFunc("GET /map.cgi", s.bigMap)
+	mux.HandleFunc("GET /settle.cgi", s.settle)
+	mux.HandleFunc("GET /profile.cgi", s.profile)
+	mux.HandleFunc("POST /profile.cgi", s.profile)
+	mux.HandleFunc("GET /settlement.cgi", s.settlement)
+	mux.HandleFunc("POST /settlement.cgi", s.settlement)
+	mux.HandleFunc("GET /rankings.cgi", s.rankingsHandler)
+	mux.HandleFunc("GET /world.cgi", s.world)
+	mux.HandleFunc("GET /edit-map.cgi", s.editMap)
+	mux.HandleFunc("POST /edit-map.cgi", s.editMap)
+	mux.HandleFunc("GET /terrain.cgi", s.terrains)
+	mux.HandleFunc("GET /markov.cgi", s.markov)
+	return redirectPHP(mux), nil
 }
 
 // healthz reports that the server is up.
@@ -142,6 +159,12 @@ func healthz(w http.ResponseWriter, _ *http.Request) {
 // render writes a page. The template runs into a buffer first, so a failure
 // part-way through gives the client an error and not half a page.
 func (s *server) render(w http.ResponseWriter, r *http.Request, name string, page any) {
+	s.renderStatus(w, r, http.StatusOK, name, page)
+}
+
+// renderStatus is render with a status other than 200: a page that says
+// what was asked for is not there.
+func (s *server) renderStatus(w http.ResponseWriter, r *http.Request, status int, name string, page any) {
 	var buf bytes.Buffer
 	if err := s.tmpl.ExecuteTemplate(&buf, name, page); err != nil {
 		s.fail(w, r, err)
@@ -149,6 +172,7 @@ func (s *server) render(w http.ResponseWriter, r *http.Request, name string, pag
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
 	_, _ = w.Write(buf.Bytes())
 }
 

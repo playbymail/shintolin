@@ -24,20 +24,7 @@
 
 <div class="map">
 <div class="locationbox">{{.LocationBar}}</div>
-<table>{{$csrf := .CSRF}}{{range .Map}}
-	<tr>
-{{range .}}		<td class="map" style="background-image:url('{{.Image}}')">{{with .Move}}
-			<form method="POST" action="game.cgi">
-				<input class="movebutton" type="submit" value="{{.Label}}"/>
-				<input type="hidden" name="action" value="move" />
-				<input type="hidden" name="x" value="{{.X}}" />
-				<input type="hidden" name="y" value="{{.Y}}" />
-				<input type="hidden" name="z" value="{{.Z}}" />
-				<input type="hidden" name="csrf" value="{{$csrf}}" />
-			</form>{{end}}{{if .Building}}<span class="mapdata" style="color:#990000">{{.Building}}</span><br>{{end}}{{range .Animals}}<span class="mapdata" style="color:#0000BB">{{.}}</span><br>{{end}}{{if .People}}<span class="mapdata">{{.People}}</span>{{end}}
-		</td>
-{{end}}	</tr>
-{{end}}</table>
+{{template "map" .}}
 </div>
 
 <div class="gamebox statsbox">

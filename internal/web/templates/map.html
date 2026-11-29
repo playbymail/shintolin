@@ -1,0 +1,32 @@
+{{define "map"}}<table>{{$csrf := .CSRF}}{{range .Map}}
+	<tr>
+{{range .}}		<td class="map" style="background-image:url('{{.Image}}')">{{with .Edit}}<div class="small">{{.Region}}</div><input type="text" class="text" name="{{.Name}}" maxlength="3" style="width:3em" value="{{.Value}}" /><br>{{end}}{{with .Move}}
+			<form method="POST" action="game.cgi">
+				<input class="movebutton" type="submit" value="{{.Label}}"/>
+				<input type="hidden" name="action" value="move" />
+				<input type="hidden" name="x" value="{{.X}}" />
+				<input type="hidden" name="y" value="{{.Y}}" />
+				<input type="hidden" name="z" value="{{.Z}}" />
+				<input type="hidden" name="csrf" value="{{$csrf}}" />
+			</form>{{end}}{{if .Building}}<span class="mapdata" style="color:#990000">{{.Building}}</span><br>{{end}}{{range .Animals}}<span class="mapdata" style="color:#0000BB">{{.}}</span><br>{{end}}{{if .People}}<span class="mapdata">{{.People}}</span>{{end}}
+		</td>
+{{end}}	</tr>
+{{end}}</table>{{end}}<html>
+<head profile="http://www.w3.org/2005/10/profile">
+<meta charset="utf-8">
+<link rel="icon"
+      type="image/png"
+      href="images/favicon.ico">
+<title>Shintolin - Map</title>
+<link rel="stylesheet" type="text/css" href="shintolin.css" />
+</head>
+<body>
+<h1>Map</h1>
+<hr>
+<a class="buttonlink" href="game.cgi">Return</a>
+<hr>
+<div class="gamebox-light">
+{{template "map" .}}
+</div>
+</body>
+</html>

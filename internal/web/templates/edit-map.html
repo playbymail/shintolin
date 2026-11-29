@@ -1,0 +1,37 @@
+{{define "editmove"}}
+<form action="edit-map.cgi" method="post" style="display:inline" >
+	<input type="submit" value="{{.Label}}" />
+	<input type="hidden" name="action" value="{{.Action}}" />
+	<input type="hidden" name="csrf" value="{{.Page.CSRF}}" />
+	<input type="hidden" name="x" value="{{.Page.X}}" />
+	<input type="hidden" name="y" value="{{.Page.Y}}" />
+	<input type="hidden" name="size" value="{{.Page.Size}}" />
+</form>
+{{end}}<html>
+<head>
+<meta charset="utf-8">
+<title>Shintolin - Edit Map</title>
+<link rel="stylesheet" type="text/css" href="shintolin.css" />
+</head>
+<body>
+<h1>Edit Map</h1>
+<a class='buttonlink' href='game.cgi'>Return</a>
+<hr>
+{{range .Moves}}{{template "editmove" .}}{{end}}
+<hr>
+<form action="edit-map.cgi" method="post">
+<input type="Submit" value="Update" />
+<input type="hidden" name="action" value="edit" />
+<input type="hidden" name="csrf" value="{{.CSRF}}" />
+<input type="hidden" name="x" value="{{.X}}" />
+<input type="hidden" name="y" value="{{.Y}}" />
+<input type="hidden" name="size" value="{{.Size}}" />
+ | 
+	<select name="option">
+{{range .Regions}}		<option value="{{.Value}}"{{if .Selected}} selected="yes"{{end}}>{{.Label}}</option>
+{{end}}	</select> <i>(Edited tiles will join this region)</i>
+<hr>
+{{template "map" .}}
+</form>
+</body>
+</html>

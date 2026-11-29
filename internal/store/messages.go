@@ -134,3 +134,19 @@ func (tx *Tx) ChatMessages(limit int) ([]Message, error) {
 		WHERE type = 'chat' AND speaker_id <> 0
 		ORDER BY time DESC, id DESC LIMIT ?`, limit)
 }
+
+// ChatTextBy returns what one player has said on the chat page, newest
+// first, at most limit messages. Each is HTML, as stored.
+//
+// Ruby: mysql_select('messages', {'speaker_id'=>id, 'type'=>'chat'}) in
+// markov.cgi, which had no limit.
+func (tx *Tx) ChatTextBy(speakerID, limit int) ([]string, error) {
+	var texts []string
+	err := tx.query(`SELECT message FROM messages WHERE type = 'chat' AND speaker_id = ?
+		ORDER BY time DESC, id DESC LIMIT ?`,
+		func(stmt *sqlite.Stmt) error {
+			texts = append(texts, stmt.ColumnText(0))
+			return nil
+		}, speakerID, limit)
+	return texts, err
+}

@@ -6,6 +6,7 @@
 //	shintolin -env <environment> [serve [-addr host:port] [-db path] [-trust-proxy]]
 //	shintolin -env <environment> initdb [-db path]
 //	shintolin -env <environment> tick [-db path] <ap|hunger|day>
+//	shintolin -env <environment> admin [-db path] <task> [player ...]
 //	shintolin version
 package main
 
@@ -37,6 +38,11 @@ import (
 
 const (
 	ErrUnknownCommand = cerrs.Error("unknown command")
+	// ErrUnknownAdminTask is returned by admin for a task it does not have.
+	ErrUnknownAdminTask = cerrs.Error("unknown admin task")
+	// ErrNoPlayers is returned by an admin task that was given nobody to
+	// act on.
+	ErrNoPlayers = cerrs.Error("no players named")
 )
 
 func main() {
@@ -63,6 +69,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintln(stderr, "  serve      run the web server (the default)")
 		fmt.Fprintln(stderr, "  initdb     create the database tables")
 		fmt.Fprintln(stderr, "  tick       run one group of ticks now: ap, hunger or day")
+		fmt.Fprintln(stderr, "  admin      grant AP, and mark players as donors or administrators")
 		fmt.Fprintln(stderr, "  version    print the version")
 		fmt.Fprintln(stderr, "\nflags:")
 		global.PrintDefaults()
@@ -99,6 +106,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			return fmt.Errorf("-env %q: %w", *env, err)
 		}
 		return tick(ctx, rest, stdout, stderr)
+	case "admin":
+		if err := dotenv.Load(*env); err != nil {
+			return fmt.Errorf("-env %q: %w", *env, err)
+		}
+		return admin(ctx, rest, stdout, stderr)
 	default:
 		return fmt.Errorf("%q: %w", command, ErrUnknownCommand)
 	}
@@ -145,7 +157,7 @@ func parseServeFlags(args []string, stderr io.Writer) (serveConfig, error) {
 	return cfg, nil
 }
 
-// dbFlag defines the -db flag, which serve, initdb and tick share.
+// dbFlag defines the -db flag, which serve, initdb, tick and admin share.
 func dbFlag(fs *flag.FlagSet, db *string) {
 	fs.StringVar(db, "db", cmp.Or(os.Getenv("SHINTOLIN_DATABASE"), "shintolin.db"),
 		"database file (default from $SHINTOLIN_DATABASE)")
@@ -229,6 +241,124 @@ func tick(ctx context.Context, args []string, stdout, stderr io.Writer) (err err
 	}
 	_, err = fmt.Fprintf(stdout, "ran the %s ticks in %s\n", group, db)
 	return err
+}
+
+// grantedAPTenths is the AP that admin grant-ap gives, in tenths.
+//
+// Ruby: 'ap'=>999 in admin.cgi.
+const grantedAPTenths = 9990
+
+// adminTasks are the tasks of the admin subcommand. Each acts on one player
+// and returns what to print for them.
+var adminTasks = map[string]func(tx *store.Tx, u *store.User) (string, error){
+	"grant-ap": func(tx *store.Tx, u *store.User) (string, error) {
+		return "has 999 AP", tx.SetAP(u.ID, grantedAPTenths)
+	},
+	"set-donor": func(tx *store.Tx, u *store.User) (string, error) {
+		return "is a donor", tx.SetDonated(u.ID, true)
+	},
+	"unset-donor": func(tx *store.Tx, u *store.User) (string, error) {
+		return "is not a donor", tx.SetDonated(u.ID, false)
+	},
+	"set-admin": func(tx *store.Tx, u *store.User) (string, error) {
+		return "is an administrator", tx.SetAdmin(u.ID, true)
+	},
+	"unset-admin": func(tx *store.Tx, u *store.User) (string, error) {
+		return "is not an administrator", tx.SetAdmin(u.ID, false)
+	},
+}
+
+// adminLists are the tasks of the admin subcommand that take no players
+// and list some.
+var adminLists = map[string]func(tx *store.Tx) ([]*store.User, error){
+	"donors": (*store.Tx).Donors,
+	"admins": (*store.Tx).Admins,
+}
+
+// admin does by hand what the game gives no page for: it grants AP, and
+// marks players as donors, who are exempt from the IP limit, or as
+// administrators, who may use the map editor. Players are named, and one
+// name that is not known stops the task with nothing changed.
+//
+// Ruby: admin.cgi and mondo.cgi, two URLs that anyone could fetch, with
+// the ids of the players written into them. admin.cgi gave its players 999
+// AP; as there, the next hourly tick takes that down to 100. mondo.cgi made
+// its players donors and listed every donor, which is the donors task.
+func admin(ctx context.Context, args []string, stdout, stderr io.Writer) (err error) {
+	var db string
+	fs := flag.NewFlagSet("shintolin admin", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() {
+		fmt.Fprintln(stderr, "usage: shintolin -env <environment> admin [flags] <task> [player ...]")
+		fmt.Fprintln(stderr, "\ntasks:")
+		fmt.Fprintln(stderr, "  grant-ap player ...     give each player 999 AP, until the next hourly tick")
+		fmt.Fprintln(stderr, "  set-donor player ...    lift the IP limit for each player")
+		fmt.Fprintln(stderr, "  unset-donor player ...  apply the IP limit to each player again")
+		fmt.Fprintln(stderr, "  set-admin player ...    let each player use the map editor")
+		fmt.Fprintln(stderr, "  unset-admin player ...  stop each player using the map editor")
+		fmt.Fprintln(stderr, "  donors                  list the donors")
+		fmt.Fprintln(stderr, "  admins                  list the administrators")
+		fmt.Fprintln(stderr, "\nflags:")
+		fs.PrintDefaults()
+	}
+	dbFlag(fs, &db)
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() == 0 {
+		return fmt.Errorf("admin: want a task: %w", ErrUnknownAdminTask)
+	}
+	name, players := fs.Arg(0), fs.Args()[1:]
+	task, list := adminTasks[name], adminLists[name]
+	switch {
+	case task == nil && list == nil:
+		return fmt.Errorf("admin %q: %w", name, ErrUnknownAdminTask)
+	case task != nil && len(players) == 0:
+		return fmt.Errorf("admin %s: %w", name, ErrNoPlayers)
+	case list != nil && len(players) > 0:
+		return fmt.Errorf("admin %s: unexpected argument %q", name, players[0])
+	}
+
+	st, err := store.Open(db)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, st.Close()) }()
+	if err := st.InitSchema(ctx); err != nil {
+		return err
+	}
+
+	var lines []string
+	err = st.Update(ctx, func(tx *store.Tx) error {
+		if list != nil {
+			users, err := list(tx)
+			for _, u := range users {
+				lines = append(lines, u.Name)
+			}
+			return err
+		}
+		for _, player := range players {
+			u, err := tx.UserByName(player)
+			if err != nil {
+				return fmt.Errorf("player %q: %w", player, err)
+			}
+			did, err := task(tx, u)
+			if err != nil {
+				return err
+			}
+			lines = append(lines, u.Name+" "+did)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for _, line := range lines {
+		if _, err := fmt.Fprintln(stdout, line); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // serve runs the web server and the ticks until ctx is cancelled, then

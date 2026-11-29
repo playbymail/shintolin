@@ -1,0 +1,96 @@
+<html>
+<head>
+<meta charset="utf-8">
+<title>Shintolin - {{.Name}}</title>
+<link rel='stylesheet' type='text/css' href='shintolin.css' />
+</head>
+<body>
+{{if not .Found}}No user found!{{else}}
+<h1 class='header'>{{.Name}}</h1>
+
+<table>
+  <tr>
+    <td colspan='2'>
+    <div class='beigebox' style='font-style:italic;width:35em'>
+    {{.Description}}
+    </div>
+  </td>
+{{if .Own}}  <td rowspan='2'>
+  <div class='beigebox' style='width:25em'>
+  <form method='post' action='profile.cgi'>
+    Edit description:
+    <br>
+    <textarea rows='5' cols='40' name='text' maxlength='{{.MaxDescription}}'>{{.EditDescription}}</textarea>
+    <br><br>
+    <input type='hidden' name='action' value='description' />
+    <input type='hidden' name='csrf' value='{{.CSRF}}' />
+    <input type='hidden' name='id' value='{{.ID}}' />
+    <input type='submit' value='Submit' />
+  </form>
+
+  <hr>
+  <form method='post' action='profile.cgi'>
+    Update image <i>(Enter image URL):</i>
+    <br>
+    <input type='text' class='text' name='text' maxlength='{{.MaxURL}}' style='width:300px' value='{{.EditImage}}'/>
+    <input type='hidden' name='action' value='image' />
+    <input type='hidden' name='csrf' value='{{.CSRF}}' />
+    <input type='hidden' name='id' value='{{.ID}}' />
+    <input type='submit' value='Submit' />
+    <br>
+    <i>Images must be hosted on external sites. Offensive content will be removed.</i>
+  </form>
+  </div>
+  </td>
+{{end}}  </tr>
+
+  <tr>
+    <td>
+    <div class='beigebox'>
+    <table>
+{{if .Donated}}<tr><td><b><i>Donated!</i></b></td></tr>
+{{end}}      <tr>
+        <td><b>Settlement: </b></td>
+	<td>{{.Settlement}}
+{{if .CanLeave}}
+<form action="game.cgi" method="post" style="display:inline" >
+	<input type="submit" value="Leave Settlement" />
+	<input type="hidden" name="action" value="leave settlement" />
+	<input type="hidden" name="csrf" value="{{.CSRF}}" />
+</form>
+{{end}}	</td>
+      </tr>
+      <tr>
+        <td><b>Level: </b></td><td>{{.Level}}</td>
+      </tr>
+      <tr>
+        <td><b>Played since: </b></td><td>{{.Joined}}</td>
+      </tr>
+      <tr><td><b>Alive since: </b></td><td>{{if .Dazed}}<i>Dazed</i>{{else}}{{.AliveSince}}{{end}}</td></tr>
+      <tr>
+        <td><b>Frags: </b></td><td>{{.Frags}}</td>
+      </tr>
+      <tr>
+        <td><b>Kills: </b></td><td>{{.Kills}}</td>
+      </tr>
+      <tr>
+        <td><b>Deaths: </b></td><td>{{.Deaths}}</td>
+      </tr>
+      <tr>
+        <td><b>Revives: </b></td><td>{{.Revives}}</td>
+      </tr>
+    </table>
+    </div>
+    </td>
+
+    <td>
+    <img style='width:300px' src='{{.Image}}' alt='Portrait of {{.Name}}'/>
+    </td>
+  </tr>
+</table>
+
+<hr>
+<a class='buttonlink' href='game.cgi'>Return</a>
+{{end}}
+</body>
+</html>

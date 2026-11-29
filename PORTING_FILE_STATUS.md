@@ -1,8 +1,8 @@
 # Porting File Status
 | Filename                                                | Disposition or Status |
 |---------------------------------------------------------|-----------------------|
-| ./.htaccess                                             | pending (phase 7): the `*.php` redirect to `/`; deleted at cutover |
-| ./admin.cgi                                             | pending (phase 7): becomes `shintolin admin grant-ap` |
+| ./.htaccess                                             | ported (phase 7): the `*.php` redirect to `/` is `redirectPHP` in `internal/web/pages.go`; deleted at cutover |
+| ./admin.cgi                                             | ported (phase 7): `shintolin admin grant-ap` in `cmd/shintolin/main.go` |
 | ./chat.cgi                                              | ported (phase 5, batch 2): `internal/web/chat.go`, `templates/chat.html` |
 | ./cronjobs                                              | ported (phase 6): the schedules are `TickGroup.Period`, and `game.Scheduler` runs them inside the server |
 | ./crons-ap.rb                                           | ported (phase 6): the `ap` group of `Turn.Tick` in `internal/game/ticks.go` |
@@ -493,11 +493,11 @@
 | ./doc/fr_method_index.html                              | not ported: generated RDoc; deleted at cutover |
 | ./doc/index.html                                        | not ported: generated RDoc; deleted at cutover |
 | ./doc/rdoc-style.css                                    | not ported: generated RDoc; deleted at cutover |
-| ./edit-map.cgi                                          | pending (phase 7) |
-| ./functions-html.rb                                     | in progress: the game screen is in `internal/web/views.go` and `templates/game.html`; helpers for the skills page (phase 5, batch 7) and the pages of phase 7 are pending |
+| ./edit-map.cgi                                          | ported (phase 7): `internal/web/maps.go`, `templates/edit-map.html`; administrators only |
+| ./functions-html.rb                                     | ported (phases 4 to 7): the view structs of `internal/web` and the templates under `internal/web/templates/` |
 | ./functions-mysql.rb                                    | ported (phase 2): `internal/store`; queries are added as later phases need them |
-| ./functions.rb                                          | in progress: auth, rules, descriptions, the actions (phase 5) and the `tick_*` functions (phase 6) are in `internal/game` and `internal/web`; pending: what the pages of phase 7 need |
-| ./game.cgi                                              | in progress: `internal/web/game.go`; dispatches the actions of batches 1-4, the rest pending (phase 5) |
+| ./functions.rb                                          | ported (phases 3 to 7): auth, rules, descriptions, actions, the `tick_*` functions and the edits of the profile and settlement pages are in `internal/game` and `internal/web` |
+| ./game.cgi                                              | ported (phases 3 to 5): `internal/web/game.go` |
 | ./game_display.rb                                       | ported (phase 4): `internal/web/views.go`, `templates/game.html` |
 | ./ideas                                                 | not ported: kept as documentation |
 | ./images/parchmentbg.xcf                                | not ported: an image source file, not served |
@@ -547,24 +547,34 @@
 | ./internal/web/static/images/settlement_boundaries.jpg  | moved from `./images/`; served at its old URL |
 | ./internal/web/static/shintolin.css                     | moved from `./shintolin.css`; served at its old URL |
 | ./internal/web/templates/chat.html                      | new (phase 5, batch 2): the page of `chat.cgi` |
+| ./internal/web/templates/edit-map.html                  | new (phase 7): the page of `edit-map.cgi` |
 | ./internal/web/templates/game.html                      | new (phase 4): the page of `game.cgi` and `game_display.rb` |
 | ./internal/web/templates/index.html                     | new (phase 3): the page of `index.cgi` |
+| ./internal/web/templates/map.html                       | new (phase 7): the page of `map.cgi`, and the map table that the game screen and the editor share |
+| ./internal/web/templates/markov.html                    | new (phase 7): the page of `markov.cgi` |
 | ./internal/web/templates/news.html                      | new (phase 3): the news box of `index.cgi` |
+| ./internal/web/templates/profile.html                   | new (phase 7): the page of `profile.cgi` |
+| ./internal/web/templates/rankings.html                  | new (phase 7): the page of `rankings.cgi` |
+| ./internal/web/templates/settle.html                    | new (phase 7): the page of `settle.cgi` |
+| ./internal/web/templates/settlement.html                | new (phase 7): the page of `settlement.cgi` |
+| ./internal/web/templates/skills.html                    | new (phase 5, batch 7): the page of `skills.cgi` |
+| ./internal/web/templates/terrain.html                   | new (phase 7): the page of `terrain.cgi` |
+| ./internal/web/templates/world.html                     | new (phase 7): the page of `world.cgi` |
 | ./LICENSE                                               | kept |
-| ./map.cgi                                               | pending (phase 7) |
-| ./markov.cgi                                            | pending (phase 7): a toy; port last or drop |
-| ./mondo.cgi                                             | pending (phase 7): becomes `shintolin admin set-donor` |
+| ./map.cgi                                               | ported (phase 7): `internal/web/maps.go`, `templates/map.html` |
+| ./markov.cgi                                            | ported (phase 7): `internal/game/markov.go`, `internal/web/maps.go`, `templates/markov.html` |
+| ./mondo.cgi                                             | ported (phase 7): `shintolin admin set-donor` and `admin donors` in `cmd/shintolin/main.go` |
 | ./mysql-connect.rb                                      | not ported: replaced by `store.Open` |
-| ./profile.cgi                                           | pending (phase 7) |
-| ./rankings.cgi                                          | pending (phase 7) |
+| ./profile.cgi                                           | ported (phase 7): `internal/web/profile.go`, `internal/game/profile.go`, `templates/profile.html` |
+| ./rankings.cgi                                          | ported (phase 7): `internal/web/rankings.go`, `templates/rankings.html` |
 | ./README                                                | kept; to be updated at cutover (phase 8) |
-| ./settle.cgi                                            | pending (phase 7); `build` already redirects to it for a totem pole, and `can_settle?` is ported as `Turn.CanSettle` |
-| ./settlement.cgi                                        | pending (phase 7) |
+| ./settle.cgi                                            | ported (phase 7): `internal/web/maps.go`, `templates/settle.html`; `can_settle?` is `Turn.CanSettle` |
+| ./settlement.cgi                                        | ported (phase 7): `internal/web/settlement.go`, `internal/game/profile.go`, `templates/settlement.html` |
 | ./signup.cgi                                            | ported (phase 3): `internal/web/index.go`, `internal/game/signup.go` |
-| ./skills.cgi                                            | pending (phase 5, batch 7) |
+| ./skills.cgi                                            | ported (phase 5, batch 7): `internal/web/skills.go`, `internal/game/skills.go`, `templates/skills.html` |
 | ./suggestions                                           | not ported: kept as documentation |
 | ./techtree                                              | not ported: kept as documentation |
-| ./terrain.cgi                                           | pending (phase 7) |
+| ./terrain.cgi                                           | ported (phase 7): `internal/web/maps.go`, `templates/terrain.html`; administrators only |
 | ./test.rb                                               | in progress: a source of test cases, ported with the code they cover; never run |
 | ./tropes.txt                                            | not ported: kept as documentation |
-| ./world.cgi                                             | pending (phase 7) |
+| ./world.cgi                                             | ported (phase 7): `internal/web/maps.go`, `templates/world.html` |

@@ -76,6 +76,18 @@ type mapTile struct {
 	Animals  []string
 	// People counts the other players on the tile: "1 person", "3 people".
 	People string
+	// Edit is set on the map editor's tiles only.
+	Edit *tileEdit
+}
+
+// tileEdit is what the map editor adds to a tile: the name of its region,
+// and a text box named for its place that holds the id of its terrain.
+//
+// Ruby: the block edit-map.cgi gave html_map.
+type tileEdit struct {
+	Region string
+	Name   string
+	Value  int
 }
 
 // moveButton takes the player one step. Ruby: html_move_button.
@@ -208,7 +220,7 @@ func buildGamePage(t *game.Turn, u *store.User, csrf, outcome string, posted url
 	if page.Messages, err = sc.messages(); err != nil {
 		return page, err
 	}
-	if page.Map, err = sc.mapTiles(2); err != nil {
+	if page.Map, err = sc.mapTiles(2, true); err != nil {
 		return page, err
 	}
 	if page.Player, err = sc.playerData(); err != nil {
@@ -313,17 +325,18 @@ func (sc *screen) playerData() (playerData, error) {
 }
 
 // mapTiles builds the map around the player, reach tiles in each
-// direction.
+// direction. Without occupants it shows the land and the buildings but not
+// the animals and the people.
 //
 // Ruby: html_map with the player's tile as the centre.
-func (sc *screen) mapTiles(reach int) ([][]mapTile, error) {
+func (sc *screen) mapTiles(reach int, occupants bool) ([][]mapTile, error) {
 	t, u := sc.turn, sc.user
 	buttons := t.CanAct(u)
 	var rows [][]mapTile
 	for dy := -reach; dy <= reach; dy++ {
 		var row []mapTile
 		for dx := -reach; dx <= reach; dx++ {
-			tile, err := sc.mapTile(u.X+dx, u.Y+dy, buttons)
+			tile, err := sc.mapTile(u.X+dx, u.Y+dy, buttons, occupants)
 			if err != nil {
 				return nil, err
 			}
@@ -340,7 +353,7 @@ func (sc *screen) mapTiles(reach int) ([][]mapTile, error) {
 // outside or on the player's own tile.
 //
 // Ruby: html_tile.
-func (sc *screen) mapTile(x, y int, buttons bool) (mapTile, error) {
+func (sc *screen) mapTile(x, y int, buttons, occupants bool) (mapTile, error) {
 	t, u := sc.turn, sc.user
 	tile, err := t.Tx.Tile(x, y)
 	if err != nil {
@@ -360,6 +373,9 @@ func (sc *screen) mapTile(x, y int, buttons bool) (mapTile, error) {
 	}
 	if b := t.Building(tile); b != nil {
 		sq.Building = game.Capitalize(b.Name)
+	}
+	if !occupants {
+		return sq, nil
 	}
 	if u.Z == 0 {
 		if sq.Animals, err = t.AnimalsOnTile(x, y); err != nil {

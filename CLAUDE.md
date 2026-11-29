@@ -15,18 +15,21 @@ Shintolin is a 2010 browser-based Stone Age multiplayer game, written as Ruby 1.
 It is being ported to a single Go binary (`github.com/playbymail/shintolin`).
 The repository currently holds both: the complete original Ruby at the root, and the first pieces of the Go port.
 
-Phases 1 (the skeleton), 2 (data and schema), 3 (accounts), 4 (the read-only game view) and 6 (the ticks) of `PORTING.md` are done; phase 5 (the actions) is done too, in batches 1 (`move`, `search`, `drop`, `take`, `give`), 2 (`say`, `chat`, `write`, the chat page), 3 (`attack`, `use`, frags), 4 (`craft`, `build`, `repair`, `chop tree`, `quarry`, `add fuel`), 5 (`dig`, `sow`, `water`, `harvest`, `fill`), 6 (`settle`, `join settlement`, `leave settlement`, `vote`), and 7 (the skills page, in `internal/game/skills.go` and `internal/web/skills.go`).
-`cmd/shintolin` has the `serve` (the default), `initdb`, `tick` and `version` subcommands.
+Phases 1 (the skeleton), 2 (data and schema), 3 (accounts), 4 (the read-only game view), 6 (the ticks) and 7 (the remaining pages) of `PORTING.md` are done, which leaves phase 8 (cutover); phase 5 (the actions) is done too, in batches 1 (`move`, `search`, `drop`, `take`, `give`), 2 (`say`, `chat`, `write`, the chat page), 3 (`attack`, `use`, frags), 4 (`craft`, `build`, `repair`, `chop tree`, `quarry`, `add fuel`), 5 (`dig`, `sow`, `water`, `harvest`, `fill`), 6 (`settle`, `join settlement`, `leave settlement`, `vote`), and 7 (the skills page, in `internal/game/skills.go` and `internal/web/skills.go`).
+`cmd/shintolin` has the `serve` (the default), `initdb`, `tick`, `admin` and `version` subcommands.
 `serve` also runs the ticks: `game.Scheduler` (`internal/game/scheduler.go`) wakes on the hour and runs each group that is due, recording it in the `ticks` table.
 The ticks themselves are the `Tick*` methods on `game.Turn` in `internal/game/ticks.go`, in three groups: `ap` (hourly), `hunger` (eight-hourly) and `day`.
-`internal/web` serves `/healthz`, the embedded static files, the home page (`/`, `/index.cgi`), `POST /signup.cgi`, `/chat.cgi` (the chat page), `/skills.cgi` (buying and selling skills), and `/game.cgi`, which handles login and logout, shows the game screen, and performs the actions ported so far.
+`internal/web` serves `/healthz`, the embedded static files, the home page (`/`, `/index.cgi`), `POST /signup.cgi`, `/chat.cgi` (the chat page), `/skills.cgi` (buying and selling skills), and `/game.cgi`, which handles login and logout, shows the game screen, and performs the actions.
+It also serves the pages of phase 7: `/profile.cgi` and `/settlement.cgi` (`profile.go`, `settlement.go`), `/rankings.cgi` (`rankings.go`), and `/map.cgi`, `/settle.cgi`, `/world.cgi`, `/edit-map.cgi`, `/terrain.cgi` and `/markov.cgi` (all in `maps.go`); any `*.php` path redirects to `/`.
+Those handlers run inside `asVisitor`, `asPlayer` or `asAdmin` (`internal/web/pages.go`), which open the transaction, check the session and the CSRF value, and build the `game.Turn`.
 `internal/game` has signup, the random source, the IP limit, the clock (`clock.go`), the read-only rules (`rules.go`) the text and links (`describe.go`), and the actions (`actions*.go`): `Turn.Act` looks the posted action up in the `actions` map, and an action that is not there yet does nothing.
 The rules are methods on `game.Turn`, which carries the transaction, the data, the clock, the random source and the viewer for one request.
 `internal/web/views.go` builds the view structs that `templates/game.html` lays out.
 The stylesheet, `faq.html` and the images have moved from the repository root to `internal/web/static/`; they are still served at their old URLs.
 `internal/data` loads and validates the static data from the embedded `data.json`, which has replaced `data.rb` as the source of truth.
 `internal/store` owns the SQLite database: `schema.sql`, the `View` and `Update` transactions, and the query methods on `*store.Tx`.
-Accounts are made through the signup form; the `invite` subcommand described in `WORKFLOW.md` does not exist, and there are no administrators yet.
+Accounts are made through the signup form; the `invite` subcommand described in `WORKFLOW.md` does not exist.
+An administrator, who may use the map editor and the terrain list, is a player marked with `admin set-admin <player name>`.
 Check what is actually there before relying on those commands.
 
 ## Commands
@@ -38,6 +41,7 @@ go test ./internal/dotenv -run TestName      # a single test
 go run ./cmd/shintolin -env agent            # serve; always -env agent
 go run ./cmd/shintolin -env agent initdb     # create the tables; safe to repeat
 go run ./cmd/shintolin -env agent tick day   # run a group of ticks now: ap, hunger or day
+go run ./cmd/shintolin -env agent admin set-admin Ug   # also grant-ap, set-donor, unset-donor, unset-admin, donors, admins
 ```
 
 Both checks must pass before committing any change to Go code, `go.mod` or `go.sum`, and such a commit must also bump `version.go`.
@@ -87,7 +91,7 @@ Conventions to keep while porting:
   If the Ruby used a literal id, add the pair to `pinned` in `internal/data/validate.go`.
 - Functions in `internal/game` that return HTML say so in their doc comments and escape player-supplied text; the body of a stored message is HTML already, so an action must escape player text before storing it (`PORTING.md` section 5.4).
 - Tick tests move the turn's clock (`w.Now`, `w.season`) and scheduler tests use `newSchedWorld` in `internal/game/scheduler_test.go`; neither sleeps.
-- Game tests that need a database use `inWorld` in `internal/game/describe_test.go`; game screen tests use `newScene` in `internal/web/game_test.go`.
+- Game tests that need a database use `inWorld` in `internal/game/describe_test.go`; game screen tests use `newScene` in `internal/web/game_test.go`, and the tests of the other pages add `fetch`, `send` and `found` to it in `internal/web/pages_test.go`.
 - Handler tests build a site with `newSite` in `internal/web/accounts_test.go`: a temporary database, a clock the test moves, and a seeded random source.
 - Every POST from a logged-in browser must carry the session's `csrf` field; add it to each new form.
 - Pages are `html/template` files under `internal/web/templates/`, with the Ruby markup kept so `shintolin.css` applies unchanged.

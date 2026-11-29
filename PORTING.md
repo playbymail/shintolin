@@ -94,8 +94,8 @@ Each has a recommended default; the plan below assumes the defaults.
 | `world.cgi`                    | `GET /world.cgi`                              | none                                   | 11x11 overview, 10-tile blocks |
 | `edit-map.cgi`                 | `GET/POST /edit-map.cgi`                      | **admin**                              | Currently open to anyone |
 | `terrain.cgi`                  | `GET /terrain.cgi`                            | **admin**                              | Terrain id listing for the editor |
-| `markov.cgi`                   | `GET /markov.cgi`                             | player                                 | Toy; port last or drop |
-| `admin.cgi`, `mondo.cgi`       | `shintolin admin grant-ap`, `admin set-donor` | CLI                                    | Currently open URLs with hard-coded IDs |
+| `markov.cgi`                   | `GET /markov.cgi`                             | player                                 | Toy; ported, chat messages only |
+| `admin.cgi`, `mondo.cgi`       | `shintolin admin grant-ap`, `admin set-donor` | CLI                                    | Were open URLs with hard-coded IDs; players are named on the command line |
 | `*.php` rewrite                | redirect to `/`                               |                                        | From `.htaccess` |
 
 `game.cgi` dispatches on the `action` form value, which is the lower-cased button label (`add fuel`, `chop tree`, `join settlement`, ...).
@@ -183,7 +183,7 @@ The code leans on that through globals (`$user`, `$target`, `$params`, `$ip_hits
 
 - Translate `dbtemplate.sql` to `schema.sql`, embedded and applied by `initdb`.
   Done: `internal/store/schema.sql`, whose header lists every difference from the template.
-  `sessions` arrived with phase 3 and `ticks` with phase 6; `users.is_admin` is not in it yet, and arrives with phase 7.
+  `sessions` arrived with phase 3 and `ticks` with phase 6; `users.is_admin` arrived with phase 7: `InitSchema` adds it to a database made before then (`addedColumns` in `internal/store/store.go`).
 - All access is inside `Store.View` (a read snapshot) or `Store.Update` (one writer at a time), which is the game-wide mutex of 5.2.
   Query methods hang off the `*store.Tx` those pass in.
   Add what the code already assumes: primary keys on `grid (x, y)`, `inventories (user_id, item_id)`, `stockpiles (x, y, item_id)`; a unique index on `users.name`; `ips.ip` wide enough for IPv6 (currently 14 characters).
@@ -226,7 +226,19 @@ As built in phase 4:
 - The form builders return view structs (`actionForm`, `selectBox`, `mapTile`), and `game.html` holds the markup.
   The map still reads each tile, its animals and its occupants one tile at a time, as `html_tile` did; the bounding-box queries are still to do.
 - The item and the target a player chose stay selected on the page that answers the request, as `$params` and `$target` did.
-- The Map and Rankings buttons link to pages that arrive in phase 7; until then they answer 404.
+- The Map and Rankings buttons link to `map.cgi` and `rankings.cgi`, served since phase 7.
+
+As built in phase 7:
+
+- The map table is one template, `map` in `templates/map.html`, shared by the game screen (5 tiles across), the map page (9) and the map editor.
+  The map page and the editor read their tiles through `screen.mapTiles` and `TilesInRect`.
+- A description is stored as it was typed and escaped when shown: `game.DescriptionHTML` escapes it and turns its line ends into `<br>`.
+  The Ruby stored the HTML it was given.
+  The edit box holds what is stored, which for a new player or settlement is nothing, where the Ruby put its stand-in text in the box.
+- The address of a picture or a website is stored as typed and checked when shown: `game.ExternalURL` passes `http` and `https` addresses, puts `http://` before one with no scheme as `http()` did, and refuses the rest.
+  A refused or missing picture is the stand-in (`cave_art.jpg`, `p_huts.jpg`); a refused website is not shown.
+- A profile or a settlement that does not exist answers 404 with the Ruby's words, `No user found!` and `No settlement found!`.
+- A POST to `profile.cgi` or `settlement.cgi` answers with the page, as the Ruby did, and not with a redirect.
 
 ### 5.5 Sessions and limits
 
@@ -241,6 +253,10 @@ As built in phase 4:
   Keep it.
   Behind a reverse proxy the address must come from `X-Forwarded-For`; make that an explicit `-trust-proxy` flag, off by default.
 - Admin pages need an `is_admin` column on `users`, set through the CLI.
+  Done in phase 7: `shintolin admin set-admin <player>`.
+  `asAdmin` in `internal/web/pages.go` answers 403 to a player who is not one, and sends a browser with no session to the login page.
+- The pages of phase 7 use three wrappers in `internal/web/pages.go`: `asVisitor` (anyone may read; a POST needs a session and its CSRF value), `asPlayer` and `asAdmin`.
+  Reading a page does not move `lastaction`; only `game.cgi` does.
 
 As built in phase 3:
 
@@ -319,9 +335,11 @@ Each phase ends with something that runs.
 6. **Ticks.** *(Done.)*
    All twelve, the scheduler, the `tick` subcommand.
    *Done when:* each tick has a test with a fixed clock and seed, and the scheduler test covers a restart across a boundary.
-7. **Remaining pages.**
+7. **Remaining pages.** *(Done.)*
    Profile, settlement, rankings, map, world, settle, map editor, terrain list, admin subcommands.
    *Done when:* every row of table 4.1 is served.
+   The `admin` subcommand has the tasks `grant-ap`, `set-donor`, `unset-donor`, `set-admin`, `unset-admin`, `donors` and `admins`.
+   `/isaac.html` and `notfound.html` of `.htaccess` are not carried over.
 8. **Cutover.**
    Play-through checklist (section 8), update `README`, delete the Ruby, CGI and cron files and `.htaccess`.
 
@@ -522,7 +540,7 @@ Preserve and document (affects balance; change only on purpose):
 - `build` of the building that already stands on the tile is its repair, sound or not.
   Repairing a sound building costs a third of its AP and no materials; only a forged form asks for it.
 - `build` of a totem pole builds nothing: with `can_settle?` satisfied the browser is sent to `settle.cgi`, and the `settle` action (batch 6) builds it.
-  `Turn.Redirect` carries that out of the game package. Until `settle.cgi` is served (phase 7) the redirect answers 404.
+  `Turn.Redirect` carries that out of the game package.
 - `can_settle?` makes its verb agree with the number of totem poles, also when it counts huts: `There are only 1 huts near here`, and `There is already 1 settlements`.
 - A field or a dirt track can be made only on grassland or cleared wood, and sets the tile's hp: 2 for a field, 0 for a track.
 - A felled tree thins the forest 12 times in 100. Woodland and the thinnest pine forest become cleared wood, or a dirt track if the tile has no hp left.
@@ -554,7 +572,7 @@ Preserve and document (affects balance; change only on purpose):
   A player who does not have the skill is told to sell `all the skills that come after it` first.
 - The page offers Buy below the maximum level and Sell only at it, never both.
   `sell_skill` itself sells at any level, so a forged form can; it gains nothing.
-- `vote` is not an action of `game.cgi`: `settlement.cgi` calls it, and `Turn.Vote` waits for that page (phase 7).
+- `vote` is not an action of `game.cgi`: `settlement.cgi` calls it, and `Turn.Vote` is called by its handler.
   A player may support themselves, and anyone whose account is in the same settlement, asleep or knocked out.
 - `tick_hunger` reaches the active players who have acted in the last 24 hours or whose AP is not exactly 100; a player asleep at full AP does not get hungry.
 - A player with no hunger left eats one piece of the first food they carry, in id order, and that only keeps the damage off: their hunger stays at 0, so they eat again eight hours later.
@@ -571,6 +589,27 @@ Preserve and document (affects balance; change only on purpose):
   A building that falls gets the storm's message as well as its own.
 - `tick_spawn_animals` never looks at how many animals a region already has; only hunters keep the numbers down.
 - `tick_inactive` goes by `lastaction` alone, which the skills page and the chat page do not move.
+- `rankings.cgi` meant to rank by frags when given no `metric`, but tested the parameter against `nil` where a missing one is `""`, so it showed an empty table.
+  Fixed: no `metric` ranks by frags. An empty or unknown one, which the line of dashes in the list sends, still shows an empty table.
+  Players who are level, and settlements, are in id order; the Ruby left that to MySQL and an unstable sort.
+- The `survival` ranking leaves out players who are knocked out; the others list them, marked `[dazed]`.
+  Inactive players are in no ranking.
+- `profile.cgi` and `settlement.cgi` took edits by GET, with the cookie as the only check, and stored the text unescaped.
+  Fixed: POST with the CSRF value, and the escaping of 5.4.
+  `settlement.cgi` let a player with no settlement "lead" one with no leader, both ids being 0 or nil; a settlement with no leader has no editor.
+- A settlement's new name goes through the checks of `settle`: trimmed, cut to 32 characters, not empty, and not the name of another settlement. The Ruby checked none of that.
+- `allow_new_users` is open only for the value `1`; a form sent with neither button chosen closes the settlement, as in the Ruby.
+- `world.cgi` counts only the tiles that have rows, so one tile of grass among ninety-nine of unmapped wilderness makes the block grass. Kept.
+  It shows a terrain's usual picture whatever the season, names a block's region and not its settlements when it has more than one, and knows no viewer, so every settlement is neutral. Kept.
+  Terrains that are equally common were chosen between by hash order; the lowest id wins.
+- `map.cgi` shows animals and people only to a player with `tracking`; buildings show to everyone.
+- `edit-map.cgi` stored any number as a terrain or a region. Fixed: an id the data does not know is skipped, and with no known region nothing is stored.
+  A tile set to the terrain it already has is left alone, region and all, as in the Ruby; so is an unmapped tile "set" to wilderness, which gets no row.
+  The map is at most 41 tiles across; the Ruby had no limit.
+- `terrain.cgi` sorted the ids as strings (`1, 10, 11, 2`). Fixed: numeric order.
+- `markov.cgi` meant to add a player's in-game speech to the source when the player asked about themselves, but compared the cookie's id as a number with the query's as a string, so it never did. Kept as it behaved: chat messages only, the latest 1000.
+  It crashed for a player who had said nothing; the page is empty. It needs a session now, and the words are escaped.
+- `admin.cgi` and `mondo.cgi` carried the ids of the players they acted on. The `admin` subcommand takes names, and one unknown name stops the task with nothing changed.
 
 Add to this list while porting; anything surprising in the Ruby goes here with a decision, instead of being quietly normalised.
 

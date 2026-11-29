@@ -1,0 +1,20 @@
+<html>
+<head>
+<meta charset="utf-8">
+<title>Shintolin - World</title>
+<link rel="stylesheet" type="text/css" href="shintolin.css" />
+</head>
+<body>
+<h1>Map</h1>
+<hr>
+<a class="buttonlink" href="game.cgi">Return</a>
+<hr>
+<div class="gamebox-light">
+<table>{{range .Rows}}
+<tr>
+{{range .}}<td class="map" style="background-image:url('{{.Image}}')"><div class="small">{{.Label}}</div></td>
+{{end}}</tr>
+{{end}}</table>
+</div>
+</body>
+</html>

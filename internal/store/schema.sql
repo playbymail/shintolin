@@ -22,6 +22,9 @@
 --   * The MySQL enums are text columns with CHECK constraints.
 --   * sessions is new. The original kept the user id and the MD5 of the
 --     password in a cookie; see PORTING.md section 5.5.
+--   * users.is_admin is new. The original left its map editor open to anyone;
+--     see PORTING.md section 5.5. A database made before the column existed
+--     gains it when the schema is next applied (Store.InitSchema).
 --   * ticks is new. The original was driven by cron and kept no record of what
 --     had run; see PORTING.md section 5.6.
 --   * Unsigned columns have CHECK (... >= 0). MySQL clamped a negative value
@@ -50,7 +53,8 @@ CREATE TABLE IF NOT EXISTS users (
     warrior_xp INTEGER NOT NULL DEFAULT 0 CHECK (warrior_xp >= 0),
     herbal_xp  INTEGER NOT NULL DEFAULT 0 CHECK (herbal_xp >= 0),
     wander_xp  INTEGER NOT NULL DEFAULT 0 CHECK (wander_xp >= 0),
-    donated    INTEGER NOT NULL DEFAULT 0 CHECK (donated IN (0, 1))
+    donated    INTEGER NOT NULL DEFAULT 0 CHECK (donated IN (0, 1)),
+    is_admin   INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1))
 ) STRICT;
 
 -- One row per user, with the same id. The original kept the profile and the
