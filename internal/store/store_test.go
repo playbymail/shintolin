@@ -1061,3 +1061,45 @@ func TestSetLastAction(t *testing.T) {
 		return nil
 	})
 }
+
+func TestSetHPLastReviveAndMoveUsersOutside(t *testing.T) {
+	s := newStore(t)
+	update(t, s, func(tx *Tx) error {
+		ug, og := addUser(t, tx, "Ug"), addUser(t, tx, "Og")
+		if err := tx.SetHP(ug, 7); err != nil {
+			return err
+		}
+		if err := tx.SetHP(99, 7); !errors.Is(err, ErrNotFound) {
+			t.Errorf("SetHP of nobody: %v", err)
+		}
+		later := now.Add(48 * time.Hour)
+		if err := tx.SetLastRevive(ug, later); err != nil {
+			return err
+		}
+		if err := tx.SetPosition(ug, 3, 4, 1); err != nil {
+			return err
+		}
+		if err := tx.SetPosition(og, 3, 5, 1); err != nil {
+			return err
+		}
+		if err := tx.MoveUsersOutside(3, 4); err != nil {
+			return err
+		}
+		u, err := tx.UserByID(ug)
+		if err != nil {
+			return err
+		}
+		a, err := tx.AccountByID(ug)
+		if err != nil {
+			return err
+		}
+		o, err := tx.UserByID(og)
+		if err != nil {
+			return err
+		}
+		if u.HP != 7 || u.Z != 0 || !a.LastRevive.Equal(later) || o.Z != 1 {
+			t.Errorf("ug hp %d z %d revived %v; og z %d", u.HP, u.Z, a.LastRevive, o.Z)
+		}
+		return nil
+	})
+}

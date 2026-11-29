@@ -4,6 +4,7 @@
 package game
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -75,6 +76,9 @@ type actionFunc func(t *Turn, u *store.User, in Input) (string, error)
 // Ruby: input_action in game.cgi. "log out" is handled by the web package,
 // which owns the session.
 var actions = map[string]actionFunc{
+	"attack": func(t *Turn, u *store.User, in Input) (string, error) {
+		return t.Attack(u, in.Target, t.Data.Items.ID(in.Item))
+	},
 	"chat": func(t *Turn, u *store.User, in Input) (string, error) { return t.Chat(u, in.Text) },
 	"drop": func(t *Turn, u *store.User, in Input) (string, error) {
 		return t.Drop(u, t.Data.Items.ID(in.Item), in.Number)
@@ -93,7 +97,24 @@ var actions = map[string]actionFunc{
 	"take": func(t *Turn, u *store.User, in Input) (string, error) {
 		return t.Take(u, in.Number, t.Data.Items.ID(in.Item))
 	},
+	"use": func(t *Turn, u *store.User, in Input) (string, error) {
+		return t.Use(u, in.Target, t.Data.Items.ID(in.Item))
+	},
 	"write": func(t *Turn, u *store.User, in Input) (string, error) { return t.Write(u, in.Text) },
+}
+
+// offered maps an action to the entry of UserActions that must be there for
+// a player who is knocked out to take it. An action that is not here is
+// open to them: moving, refreshing and chat.
+var offered = map[string]string{
+	"attack": ActAttack,
+	"drop":   ActDrop,
+	"give":   ActGive,
+	"say":    ActSpeak,
+	"search": ActSearch,
+	"take":   ActTake,
+	"use":    ActUse,
+	"write":  ActWrite,
 }
 
 // Act performs the action a player asked for and returns the outcome to
@@ -103,11 +124,22 @@ var actions = map[string]actionFunc{
 // action moves to now.
 //
 // Ruby: the can_act? test, the call to input_action and the update of
-// lastaction in game.cgi.
+// lastaction in game.cgi. One difference: a player who is knocked out can
+// do only what user_actions offers them. The Ruby left that to the page,
+// which showed no form for the rest, so a forged form let them attack.
 func (t *Turn) Act(u *store.User, action string, in Input) (string, error) {
 	do, ok := actions[action]
 	if !ok || (action != "chat" && !t.CanAct(u)) {
 		return "", nil
+	}
+	if need, ok := offered[action]; ok && u.HP == 0 {
+		tile, err := t.Tx.Tile(u.X, u.Y)
+		if err != nil {
+			return "", err
+		}
+		if !slices.Contains(t.UserActions(u, tile), need) {
+			return "", nil
+		}
 	}
 	outcome, err := do(t, u, in)
 	if err != nil || outcome == "" {

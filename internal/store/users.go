@@ -406,3 +406,31 @@ func (tx *Tx) SetPosition(userID, x, y, z int) error {
 func (tx *Tx) SetLastAction(userID int, now time.Time) error {
 	return tx.exec("UPDATE users SET lastaction = ? WHERE id = ?", unix(now), userID)
 }
+
+// SetHP sets a user's hp, or returns ErrNotFound.
+//
+// Ruby: the mysql_update('users', id, {'hp' => ...}) calls in deal_damage
+// and revive.
+func (tx *Tx) SetHP(userID, hp int) error {
+	if err := tx.exec("UPDATE users SET hp = ? WHERE id = ?", hp, userID); err != nil {
+		return err
+	}
+	if !tx.changed() {
+		return fmt.Errorf("user %d: %w", userID, ErrNotFound)
+	}
+	return nil
+}
+
+// SetLastRevive records when a player was last revived.
+//
+// Ruby: mysql_update('accounts', id, {'lastrevive' => :Today}) in revive.
+func (tx *Tx) SetLastRevive(userID int, now time.Time) error {
+	return tx.exec("UPDATE accounts SET lastrevive = ? WHERE id = ?", unix(now), userID)
+}
+
+// MoveUsersOutside puts everyone at (x, y) on the ground floor.
+//
+// Ruby: mysql_update('users', {x, y}, {'z' => 0}) in destroy_building.
+func (tx *Tx) MoveUsersOutside(x, y int) error {
+	return tx.exec("UPDATE users SET z = 0 WHERE x = ? AND y = ?", x, y)
+}

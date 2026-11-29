@@ -292,7 +292,7 @@ Each phase ends with something that runs.
 
    1. `move`, `search`, `drop`, `take`, `give` *(done)*
    2. `say`, `chat`, `write`, and the chat page *(done)*
-   3. `attack` (user, animal, building), `use` (heal, revive, feed), frags
+   3. `attack` (user, animal, building), `use` (heal, revive, feed), frags *(done)*
    4. `craft`, `build`, `repair`, `chop tree`, `quarry`, `add fuel`
    5. `dig`, `sow`, `water`, `harvest`, `fill`
    6. `settle`, `join settlement`, `leave settlement`, `vote`
@@ -382,6 +382,19 @@ Fix (crashes, dead code, security):
   Saying nothing does nothing, and text is cut to 200 characters (`game.MaxTextLength`).
 - `chat.cgi` took a login and performed its action from a query string.
   The chat page needs a session, a message is a POST with the CSRF value, and the answer is a redirect back to the page.
+- Nothing on the server stopped a player who was knocked out from attacking, taking or writing; only the page, which showed them no form for it.
+  `Turn.Act` now refuses a knocked-out player any action that `user_actions` does not offer them.
+  A player who is up is still checked by each action alone, as before.
+- `attack` let a player attack themselves from a forged form; knocking yourself out paid 20 warrior XP and a kill.
+  It does nothing.
+- `attack` on a building where there is none, and `attack` or `use` with an item the data does not know, crashed.
+  They do nothing.
+- `attack` stored an action message with no target for every blow at an animal, which no page could show.
+  It is not stored.
+- `use` took the id of an animal, or the place of a building, for a player's when one was forged as its target, and fed or healed that player wherever they were.
+  A target that is not a player who exists is the user themselves.
+- `destroy_building` found the settlement of a totem pole with `Tile#settlement`, which gives nothing where two totem poles are in reach of each other; the settlement then outlived its totem pole.
+  The settlement founded on the tile is the one destroyed.
 
 Preserve and document (affects balance; change only on purpose):
 
@@ -445,6 +458,21 @@ Preserve and document (affects balance; change only on purpose):
 - `write` looks at the tile and not the floor: a player outside a hut writes on its outside, and one inside on its inside, each kept apart.
 - Chat costs nothing, and is the one action a player who cannot act may take.
   From the chat page it does not move `lastaction`; from `game.cgi` it does.
+- A weapon hits when `rand(100) > accuracy` is false, so an accuracy of 0 still hits one time in a hundred and one of 99 never misses.
+- A building takes `rand_to_i(0.333)` damage from any weapon: one point one blow in three, and `for 0 hp damage` the rest.
+  Every blow costs its AP and leaves `$ACTOR attacked a hut` for a day.
+- Warrior XP is `(dmg + 1) / 2` in whole numbers for a blow and `20 + dmg` for the one that finishes; a blow that does 0 to a building pays nothing.
+- A weapon can break only on a blow that lands.
+- An animal answers a miss as well as a hit. One that is killed does not answer.
+- An animal is always outside: from inside a building it `isn't in the vicinity`. A building can be attacked from inside it.
+- `"#{target.name.capitalize} isn't in the vicinity."` puts the rest of a player's name in lower case: `Mcog`.
+- A building with no hp left `is already knocked out`, as a player is.
+- The message a knocked-out player gets tells them `Three of their frags were transferred to you`, as the victor's does.
+- A totem pole cannot be attacked while a building that can be entered, or one only a settlement can build, stands within the settlement's reach (distance squared 5); the count is announced as `There are still 1 large buildings`.
+- Eating costs no AP. `heal` costs 1 and `revive` 10; `revive` ignores the healer's skills and the hospital's bonus and uses the item's own effect.
+- Herbal XP for healing is half the hp healed plus one, a half rounding up or down at random.
+- `use` on oneself reads `healing 2 hp` with no full stop.
+- A noobcake feeds only a player with at most one skill.
 
 Add to this list while porting; anything surprising in the Ruby goes here with a decision, instead of being quietly normalised.
 
