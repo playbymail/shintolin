@@ -595,6 +595,8 @@ Preserve and document (affects balance; change only on purpose):
 - `tick_damage_buildings` sends a storm across a region one day in ten. Each building takes `rand(15) - 5` damage if that is more than nothing, a totem pole excepted, and one with no more hp than that is destroyed.
   A building that falls gets the storm's message as well as its own.
 - `tick_spawn_animals` never looks at how many animals a region already has; only hunters keep the numbers down.
+- A totem pole is built with 0 hp, since `settle` sets the building and not its hp, so a new one is described as `ruined`. Kept.
+- An emote is stored as `$ACTOR waves`, so its author reads `You waves`. Kept.
 - `tick_inactive` goes by `lastaction` alone, which the skills page and the chat page do not move.
 - `rankings.cgi` meant to rank by frags when given no `metric`, but tested the parameter against `nil` where a missing one is `""`, so it showed an empty table.
   Fixed: no `metric` ranks by frags. An empty or unknown one, which the line of dashes in the list sends, still shows an empty table.
@@ -638,6 +640,8 @@ Add to this list while porting; anything surprising in the Ruby goes here with a
   `httptest` for signup, login, an action round trip, permission checks on profile, settlement and admin pages.
 - **Play-through.**
   A written checklist run by hand before cutover: sign up, move, search until an item is found, craft, build a hut, enter it, speak and shout with a second account, attack an animal, be knocked out and revived, found a settlement, join and vote, buy a skill, run each tick group and observe its effect.
+  Done: the checklist, the last run and what it turned up are in `PLAYTHROUGH.md`.
+  It found no fault in the port, and one gap in the plan: a new database has no map, and the original's is not in the repository.
 - **Optional.**
   If a container with Ruby 1.8 and MySQL 5.0 can be made to run the original, capture HTML for a fixed database and seed and diff it against the Go output.
   Worth trying for an hour, not worth a week.
