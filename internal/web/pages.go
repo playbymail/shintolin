@@ -113,9 +113,13 @@ func (s *server) refused(w http.ResponseWriter, r *http.Request, err error) bool
 }
 
 // formInt reads a whole number from the query string or the posted form.
-// What is not a number is 0, nearly as Ruby's to_i had it.
+// What is not a number is 0, nearly as Ruby's to_i had it, and so is a
+// number too big for an int, which Atoi would give as the largest int.
 func formInt(r *http.Request, name string) int {
-	n, _ := strconv.Atoi(strings.TrimSpace(r.FormValue(name)))
+	n, err := strconv.Atoi(strings.TrimSpace(r.FormValue(name)))
+	if err != nil {
+		return 0
+	}
 	return n
 }
 

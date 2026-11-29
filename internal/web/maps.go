@@ -183,6 +183,10 @@ func (s *server) world(w http.ResponseWriter, r *http.Request) {
 const (
 	editMapSize    = 19
 	editMapMaxSize = 41
+	// editMapMaxCoord bounds the x and y the editor centres on, far beyond
+	// any map, so that its sums cannot overflow: at the largest int the
+	// loop over the rows never ended.
+	editMapMaxCoord = 1_000_000
 )
 
 // editMapPage is what edit-map.html lays out.
@@ -213,6 +217,7 @@ var tileField = regexp.MustCompile(`^(-?[0-9]+),(-?[0-9]+)$`)
 //   - A terrain or a region the data does not know is not stored. The Ruby
 //     stored any number.
 //   - The map is at most 41 tiles across, and is read with one query.
+//   - Its centre is at most editMapMaxCoord from (0, 0) either way.
 func (s *server) editMap(w http.ResponseWriter, r *http.Request) {
 	var page editMapPage
 	ok := s.asAdmin(w, r, func(t *game.Turn, session *store.Session) error {
@@ -221,6 +226,7 @@ func (s *server) editMap(w http.ResponseWriter, r *http.Request) {
 			page.Size = editMapSize
 		}
 		page.Size = min(max(page.Size, 1), editMapMaxSize)
+		page.X, page.Y = clampCoord(page.X), clampCoord(page.Y)
 		region := formInt(r, "option")
 
 		if r.Method == http.MethodPost {
@@ -240,6 +246,7 @@ func (s *server) editMap(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+		page.X, page.Y = clampCoord(page.X), clampCoord(page.Y)
 
 		for _, label := range []string{"West", "North", "South", "East"} {
 			page.Moves = append(page.Moves, editMove{Label: label, Action: strings.ToLower(label), Page: &page})
@@ -288,6 +295,14 @@ func (s *server) editMap(w http.ResponseWriter, r *http.Request) {
 	if ok {
 		s.render(w, r, "edit-map.html", page)
 	}
+}
+
+// clampCoord bounds a coordinate the map editor centres on to
+// editMapMaxCoord either way.
+//
+// Ruby: none; the Ruby's integers did not overflow.
+func clampCoord(n int) int {
+	return min(max(n, -editMapMaxCoord), editMapMaxCoord)
 }
 
 // editTiles stores the terrains the editor's form sent, one field for each

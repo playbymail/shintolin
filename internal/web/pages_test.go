@@ -648,6 +648,12 @@ func TestEditMapPage(t *testing.T) {
 	// A size too big is cut down, and the place may come from a link.
 	body = sc.fetch("/edit-map.cgi?x=100&y=-100&size=999", sc.cookie)
 	wantAll(t, body, `name="size" value="41" />`, `name="80,-120"`, `name="120,-80"`)
+	// A place far off is pulled in, and one past an int is 0; at the
+	// largest int the rows never ended (found by FuzzRequests).
+	body = sc.send("/edit-map.cgi", "action", "north", "x", "0", "y", "9223372036854775807", "size", "3")
+	wantAll(t, body, `name="y" value="999998" />`, `name="1,999999"`)
+	body = sc.send("/edit-map.cgi", "action", "west", "x", "-9223372036854775808", "y", "10000000000000000000", "size", "3")
+	wantAll(t, body, `name="x" value="-1000000" />`, `name="y" value="0" />`)
 
 	// An edit: a new tile, a changed one, one left alone, and some junk.
 	body = sc.send("/edit-map.cgi", "action", "edit", "option", midlands, "x", "0", "y", "0", "size", "3",
