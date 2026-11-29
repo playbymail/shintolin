@@ -575,6 +575,6 @@
 | ./suggestions                                           | not ported: kept as documentation |
 | ./techtree                                              | not ported: kept as documentation |
 | ./terrain.cgi                                           | ported (phase 7): `internal/web/maps.go`, `templates/terrain.html`; administrators only |
-| ./test.rb                                               | in progress: a source of test cases, ported with the code they cover; never run |
+| ./test.rb                                               | reviewed (0.22.0): each of its 25 cases has a Go counterpart, except `test_mysql_max_id` (MySQL plumbing that SQLite does not need); `test_has_items?` is covered through the `You need ...` messages of `craft` and `build`; deleted at cutover |
 | ./tropes.txt                                            | not ported: kept as documentation |
 | ./world.cgi                                             | ported (phase 7): `internal/web/maps.go`, `templates/world.html` |
